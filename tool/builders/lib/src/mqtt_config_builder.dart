@@ -78,9 +78,7 @@ class MqttConfigBuilder implements Builder {
       ..writeln(
         'const String kMqttClientCertPem = ${jsonEncode(clientCertPem)};',
       )
-      ..writeln(
-        'const String kMqttClientKeyPem = ${jsonEncode(clientKeyPem)};',
-      )
+      ..writeln('const String kMqttClientKeyPem = ${jsonEncode(clientKeyPem)};')
       ..writeln()
       ..writeln('// Debug HTTP server (used only in debug builds).')
       ..writeln('const String kDebugServerHost = ${jsonEncode(debugHost)};')
@@ -156,4 +154,3 @@ MqttTlsFiles? mqttTlsFiles(Map<String, Object?> broker) {
     clientKeyFile: mtls ? file('client_key_file') : null,
   );
 }
-
