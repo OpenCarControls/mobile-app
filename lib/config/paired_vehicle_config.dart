@@ -58,6 +58,18 @@ class PairedVehicleConfig {
   /// device over BLE; null until it has, and MQTT stays off until then.
   final String? mqttClientId;
 
+  /// The device's secure channel public key (32 bytes), pinned from the first
+  /// identity it reported over Bluetooth. Null until then. A device reporting
+  /// another key later doesn't replace it: the user decides.
+  final List<int>? devicePublicKey;
+
+  /// The device key ID of [devicePublicKey].
+  final String? deviceKeyId;
+
+  /// The app's client public key that this device last accepted, so a new
+  /// client key (app data cleared) is enrolled again.
+  final List<int>? enrolledClientKey;
+
   const PairedVehicleConfig({
     String? id,
     this.name,
@@ -71,15 +83,23 @@ class PairedVehicleConfig {
     this.mqttUsername,
     this.mqttPassword,
     this.mqttClientId,
+    this.devicePublicKey,
+    this.deviceKeyId,
+    this.enrolledClientKey,
   }) : id = id ?? vehicleId;
 
   /// A copy with the given fields replaced. [clearName] goes back to the
-  /// platform's name.
+  /// platform's name. [clearEnrolledClientKey] forgets which client key the
+  /// device accepted.
   PairedVehicleConfig copyWith({
     String? id,
     String? name,
     bool clearName = false,
     String? mqttClientId,
+    List<int>? devicePublicKey,
+    String? deviceKeyId,
+    List<int>? enrolledClientKey,
+    bool clearEnrolledClientKey = false,
   }) => PairedVehicleConfig(
     id: id ?? this.id,
     name: clearName ? null : name ?? this.name,
@@ -93,6 +113,11 @@ class PairedVehicleConfig {
     mqttUsername: mqttUsername,
     mqttPassword: mqttPassword,
     mqttClientId: mqttClientId ?? this.mqttClientId,
+    devicePublicKey: devicePublicKey ?? this.devicePublicKey,
+    deviceKeyId: deviceKeyId ?? this.deviceKeyId,
+    enrolledClientKey: clearEnrolledClientKey
+        ? null
+        : enrolledClientKey ?? this.enrolledClientKey,
   );
 
   /// Keys what is stored per vehicle (saved layouts, cached state, activity
@@ -126,6 +151,11 @@ class PairedVehicleConfig {
     if (mqttUsername != null) 'mqttUsername': mqttUsername,
     if (mqttPassword != null) 'mqttPassword': mqttPassword,
     if (mqttClientId != null) 'mqttClientId': mqttClientId,
+    if (devicePublicKey != null)
+      'devicePublicKey': base64Encode(devicePublicKey!),
+    if (deviceKeyId != null) 'deviceKeyId': deviceKeyId,
+    if (enrolledClientKey != null)
+      'enrolledClientKey': base64Encode(enrolledClientKey!),
   };
 
   factory PairedVehicleConfig._fromJson(Map<String, dynamic> j) =>
@@ -144,7 +174,13 @@ class PairedVehicleConfig {
         mqttUsername: j['mqttUsername'] as String?,
         mqttPassword: j['mqttPassword'] as String?,
         mqttClientId: j['mqttClientId'] as String?,
+        devicePublicKey: _bytes(j['devicePublicKey']),
+        deviceKeyId: j['deviceKeyId'] as String?,
+        enrolledClientKey: _bytes(j['enrolledClientKey']),
       );
+
+  static List<int>? _bytes(Object? base64) =>
+      base64 is String ? base64Decode(base64) : null;
 }
 
 /// The paired vehicles and which one is current: the only one with live links.

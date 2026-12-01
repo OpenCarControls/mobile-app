@@ -195,6 +195,13 @@ class _PhoneRow extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text('ID …${_idEnd(phone.deviceId)}', style: noteStyle),
+                    if (phone.remoteKeyEnrolled)
+                      Text(
+                        phone.remoteKeyLabel.isEmpty
+                            ? 'Remote access set up'
+                            : 'Remote access set up (${phone.remoteKeyLabel})',
+                        style: noteStyle,
+                      ),
                   ],
                 ),
               ),

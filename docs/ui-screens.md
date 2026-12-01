@@ -103,6 +103,7 @@ Opened from the settings button in the dashboard header. A back button and the t
 ### Paired phones
 The phones paired with the device, in the order they were paired (BLE only). The device doesn't know phone names, so each phone shows as "This phone" or "Another phone" with the end of its id. Each has a trust chip: **Validated** or **Not validated**.
 
+*   A phone with a client key enrolled for the [secure channel](architecture.md#secure-channel-keys) shows "Remote access set up", with the label it enrolled with (the phone's model).
 *   This phone, when it isn't validated, has **Validate**.
 *   Other phones have **Remove**, with a confirmation. Once a phone is validated in this car, only a validated phone can remove a validated phone, so on a phone that isn't validated the button is disabled with that reason. The device only removes phones during its pairing window and doesn't answer an accepted request, so the app reads the list again and says so if the phone is still there.
 *   Removing this phone's own bond and clearing all phones are part of unpairing and [#25](https://github.com/OpenCarControls/mobile-app/issues/25).

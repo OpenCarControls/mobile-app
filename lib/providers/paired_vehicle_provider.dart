@@ -4,6 +4,23 @@ import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
+import 'package:open_car_app/secure/device_identity.dart';
+
+/// How a device identity compares with the one pinned for the vehicle.
+enum DeviceIdentityCheck {
+  /// No identity was pinned: this one now is.
+  pinned,
+
+  /// The same key as the pinned one.
+  matches,
+
+  /// Another key than the pinned one, which stays: the device was erased or
+  /// replaced, or it isn't the same device.
+  mismatch,
+
+  /// No vehicle is paired.
+  noVehicle,
+}
 
 /// Holds the value loaded from SharedPreferences before [runApp].
 /// Overridden in [ProviderScope] at app startup — never reads storage itself.
@@ -85,6 +102,58 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
     await _update(
       current.id,
       (vehicle) => vehicle.copyWith(mqttClientId: clientId),
+    );
+  }
+
+  /// Pins [identity] for the current vehicle if it has none, and says how it
+  /// compares with the pinned one. Never replaces a pinned identity: that is
+  /// [replaceDeviceIdentity], once the user agrees.
+  Future<DeviceIdentityCheck> checkDeviceIdentity(
+    PinnedDeviceIdentity identity,
+  ) async {
+    final current = state.current;
+    if (current == null) return DeviceIdentityCheck.noVehicle;
+    final pinned = current.devicePublicKey;
+    if (pinned == null) {
+      await _update(
+        current.id,
+        (vehicle) => vehicle.copyWith(
+          devicePublicKey: identity.publicKey,
+          deviceKeyId: identity.keyId,
+        ),
+      );
+      return DeviceIdentityCheck.pinned;
+    }
+    return sameBytes(pinned, identity.publicKey)
+        ? DeviceIdentityCheck.matches
+        : DeviceIdentityCheck.mismatch;
+  }
+
+  /// Pins [identity] for the current vehicle in place of the one it had (the
+  /// device was erased or replaced, and the user trusts it). The client key is
+  /// enrolled again.
+  Future<void> replaceDeviceIdentity(PinnedDeviceIdentity identity) async {
+    final current = state.current;
+    if (current == null) return;
+    await _update(
+      current.id,
+      (vehicle) => vehicle.copyWith(
+        devicePublicKey: identity.publicKey,
+        deviceKeyId: identity.keyId,
+        clearEnrolledClientKey: true,
+      ),
+    );
+  }
+
+  /// Remembers that the current vehicle's device accepted [clientKey].
+  Future<void> setEnrolledClientKey(List<int> clientKey) async {
+    final current = state.current;
+    if (current == null || sameBytes(current.enrolledClientKey, clientKey)) {
+      return;
+    }
+    await _update(
+      current.id,
+      (vehicle) => vehicle.copyWith(enrolledClientKey: clientKey),
     );
   }
 
