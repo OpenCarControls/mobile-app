@@ -17,9 +17,12 @@ It does not need to run on every build, only when its inputs change. Unlike Rust
 |---|---|---|
 | `contracts/**/*.proto` | `lib/generated/**/*.pb.dart` | `ProtoBuilder` |
 | `contracts/opencar/cars/*/v1/meta.toml` + `transport.toml` | `lib/cars/<vehicle>/constants.g.dart` | `ConstantsBuilder` |
+| `contracts/opencar/core/v1/transport.toml` (`[secure_channel]`) | `lib/secure/secure_channel_constants.g.dart` | `SecureChannelConstantsBuilder` |
 | `config.toml.example` (+ optional `config.toml`, and the `certs/` files it names) | `lib/config/mqtt_broker_config.g.dart` | `MqttConfigBuilder` |
 
 **`constants.g.dart`** exposes: `kPlatformId` (CRC32), `kPlatformName`, `kCanBusCount`, BLE UUIDs, MQTT topic templates, `kBlePairingWindowSeconds`, `kBleScanTimeoutSeconds`, and the BLE size and chunking constants (`kBleAttMtu`, `kBleMaxChunkBytes`, `kBleMaxMessageBytes`, `kBleChunk*`, `kBleCrcBytes`, `kBleMaxChunks`, `kBleMinAttMtu`, `kBleReassemblyTimeoutMs`). Never copy-paste TOML values — always import from the generated file.
+
+**`secure_channel_constants.g.dart`** exposes the [secure channel](architecture.md#secure-channel-keys) constants, which don't depend on the vehicle: `kSecureChannelProtocol`, `kSecureChannelPrologueLabel`, the frame types (`kSecureFrameType*`) and the sizes, limits and timeouts (`kSecureChannel*`).
 
 **`mqtt_broker_config.g.dart`** exposes: `kMqttBrokerHost/Port`, `kMqttUsername/Password` (empty with mTLS), `kMqttCaCertPem`, `kMqttClientCertPem`, `kMqttClientKeyPem` (the PEM files of `[broker]`, empty when unused; see [MQTT over TLS](mqtt-tls.md)), `kMqttClientId`, `kDebugServerHost/Port`, `kDebugServerPollingIntervalMs`.
 

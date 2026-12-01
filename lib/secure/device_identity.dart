@@ -6,16 +6,14 @@ library;
 import 'package:cryptography/cryptography.dart';
 
 import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
-
-/// Bytes of the device key ID, before hex (`secure_channel.key_id_bytes`).
-const kDeviceKeyIdBytes = 10;
+import 'package:open_car_app/secure/secure_channel_constants.g.dart';
 
 /// The device key ID of [publicKey]: the lowercase hex of the first
-/// [kDeviceKeyIdBytes] bytes of its BLAKE2s-256 hash.
+/// [kSecureChannelKeyIdBytes] bytes of its BLAKE2s-256 hash.
 Future<String> deviceKeyIdOf(List<int> publicKey) async {
   final hash = await Blake2s().hash(publicKey);
   return hash.bytes
-      .take(kDeviceKeyIdBytes)
+      .take(kSecureChannelKeyIdBytes)
       .map((b) => b.toRadixString(16).padLeft(2, '0'))
       .join();
 }

@@ -7,6 +7,14 @@ builders:
     auto_apply: root_package
     build_to: source
 
+  secure_channel_constants_builder:
+    import: "package:open_car_builders/builders.dart"
+    builder_factories: ["secureChannelConstantsBuilder"]
+    build_extensions:
+      "contracts/opencar/core/v1/transport.toml": ["lib/secure/secure_channel_constants.g.dart"]
+    auto_apply: root_package
+    build_to: source
+
   mqtt_config_builder:
     import: "package:open_car_builders/builders.dart"
     builder_factories: ["mqttConfigBuilder"]

@@ -14,6 +14,7 @@ import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/secure/client_key.dart';
 import 'package:open_car_app/secure/device_identity.dart';
 import 'package:open_car_app/secure/flutter_secret_store.dart';
+import 'package:open_car_app/secure/secure_channel_constants.g.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 
 /// Where the app keeps its secrets. Overridden in tests with a fake store.
@@ -38,12 +39,8 @@ final clientKeyLabelProvider = FutureProvider<String>((_) async {
   } catch (_) {
     // Keep the generic label.
   }
-  return truncateUtf8(label, kMaxClientLabelBytes);
+  return truncateUtf8(label, kSecureChannelMaxClientLabelBytes);
 });
-
-/// Longest client key label, in UTF-8 bytes
-/// (`secure_channel.max_client_label_bytes`).
-const kMaxClientLabelBytes = 32;
 
 /// [text] cut to at most [maxBytes] UTF-8 bytes, on a character boundary.
 String truncateUtf8(String text, int maxBytes) {

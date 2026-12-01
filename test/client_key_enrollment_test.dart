@@ -17,6 +17,7 @@ import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/secure/client_key.dart';
 import 'package:open_car_app/secure/device_identity.dart';
+import 'package:open_car_app/secure/secure_channel_constants.g.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 
 class _MemoryStore implements SecretStore {
@@ -203,7 +204,7 @@ void main() {
         await _identity(7),
       );
       expect(identity, isNotNull);
-      expect(identity!.keyId, hasLength(2 * kDeviceKeyIdBytes));
+      expect(identity!.keyId, hasLength(2 * kSecureChannelKeyIdBytes));
     });
 
     test('refuses a wrong key ID or key length', () async {
