@@ -60,8 +60,8 @@ final class ConnectionChangeEntry extends ConnectionActivityEntry {
 
   @override
   String? get detail => switch (change) {
-    ConnectionChange.bluetoothLost || ConnectionChange.wifiLost =>
-      'Switched to remote',
+    ConnectionChange.bluetoothLost ||
+    ConnectionChange.wifiLost => 'Switched to remote',
     _ => null,
   };
 

@@ -644,10 +644,10 @@ class _ConnectionPillState extends ConsumerState<ConnectionPill> {
 /// The connection pill's text: the live link, or how old [snapshot] is.
 String connectionLabel(
   VehicleSnapshot snapshot,
-  LinkKind link,
+  LinkKind linkKind,
   DateTime now,
 ) => snapshot.isStateLive
-    ? switch (link) {
+    ? switch (linkKind) {
         LinkKind.remote => 'Remote',
         LinkKind.wifi => 'Wi-Fi',
         LinkKind.bluetooth => 'Bluetooth',
