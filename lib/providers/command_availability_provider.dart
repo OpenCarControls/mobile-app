@@ -142,11 +142,12 @@ String _unsupportedId(CommandKey key) => '${key.set.name}/${key.id}';
 /// [reported] on the current connection (null if nothing yet) and whether the
 /// car is [knownUnsupported] from an earlier report.
 ///
-/// Over BLE and MQTT the app waits for the device: a command is enabled only
-/// while the device says it accepts it, so right after connecting, or when the
-/// device goes quiet, the buttons are greyed out. An unspecified state counts as
-/// not available. The stub and HTTP debug transports may not send availability,
-/// so there the device decides and rejects what it can't do.
+/// Over BLE, the LAN and MQTT the app waits for the device: a command is
+/// enabled only while the device says it accepts it, so right after
+/// connecting, or when the device goes quiet, the buttons are greyed out. An
+/// unspecified state counts as not available. The stub and HTTP debug
+/// transports may not send availability, so there the device decides and
+/// rejects what it can't do.
 CommandUiState commandUiState(
   CommandAvailability? reported,
   TransportType transport,
@@ -259,5 +260,7 @@ final commandUnavailableReasonProvider = Provider.family<String, CommandKey>((
 extension on TransportType {
   /// Whether the device reports command availability over this transport.
   bool get waitsForAvailability =>
-      this == TransportType.ble || this == TransportType.mqtt;
+      this == TransportType.ble ||
+      this == TransportType.lan ||
+      this == TransportType.mqtt;
 }

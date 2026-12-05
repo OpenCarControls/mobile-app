@@ -22,7 +22,7 @@ import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_header.dart'
     show formatUpdatedAgo;
 import 'package:open_car_app/screens/dashboard/dashboard_screen.dart'
-    show dashboardTierFor, dashboardTierProvider;
+    show dashboardTierProvider;
 import 'package:open_car_app/screens/help_screen.dart';
 import 'package:open_car_app/screens/paired_phones_screen.dart';
 import 'package:open_car_app/screens/theme_gallery_screen.dart';
@@ -31,6 +31,7 @@ import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/transport/http_transport.dart';
+import 'package:open_car_app/transport/lan_transport.dart';
 import 'package:open_car_app/widgets/can_access_section.dart';
 import 'package:open_car_app/widgets/can_bus_health_section.dart';
 import 'package:open_car_app/widgets/settings_rows.dart';
@@ -61,8 +62,8 @@ class SettingsScreen extends ConsumerWidget {
     // Briefly null while unpairing, before the router shows the wizard.
     if (vehicle == null) return const SizedBox.shrink();
     final transport = ref.watch(transportTypeProvider);
-    final tier = dashboardTierFor(transport);
-    final bluetooth = tier == DashboardTier.bluetooth;
+    // System actions (phones, car access, the device) need Bluetooth.
+    final bluetooth = transport.carriesSystemCommands;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -74,7 +75,7 @@ class SettingsScreen extends ConsumerWidget {
           24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          _VehicleSummary(vehicle: vehicle, tier: tier),
+          _VehicleSummary(vehicle: vehicle, link: transport.link),
           const SettingsSectionTitle('Dashboard'),
           _dashboardCard(context, ref, ref.watch(dashboardTierProvider)),
           const SettingsSectionTitle('Vehicle'),
@@ -170,6 +171,9 @@ class SettingsScreen extends ConsumerWidget {
     required bool bluetooth,
   }) {
     final phones = bluetooth ? ref.watch(pairedPhonesProvider).value : null;
+    final manualLanAddress = ref.watch(
+      pairedVehicleProvider.select((v) => v?.manualLanAddress),
+    );
     return SettingsCard(
       children: [
         if (bluetooth)
@@ -182,6 +186,12 @@ class SettingsScreen extends ConsumerWidget {
             opensScreen: true,
             onTap: () => PairedPhonesScreen.open(context),
           ),
+        SettingsRow(
+          title: 'Wi-Fi address',
+          subtitle: 'Where to find the device on your network',
+          value: manualLanAddress ?? 'Automatic',
+          onTap: () => _editLanAddress(context, ref),
+        ),
         SettingsRow(
           title: 'Vehicles',
           value: '${ref.watch(pairedVehiclesProvider).vehicles.length}',
@@ -300,6 +310,19 @@ class SettingsScreen extends ConsumerWidget {
     await ref.read(pairedVehiclesProvider.notifier).unpair();
   }
 
+  Future<void> _editLanAddress(BuildContext context, WidgetRef ref) async {
+    final address = await showDialog<String>(
+      context: context,
+      builder: (_) => _LanAddressDialog(
+        address: ref.read(pairedVehicleProvider)?.manualLanAddress ?? '',
+      ),
+    );
+    if (address == null) return;
+    await ref
+        .read(pairedVehiclesProvider.notifier)
+        .setManualLanAddress(address.isEmpty ? null : address);
+  }
+
   Future<void> _restart(BuildContext context, WidgetRef ref) async {
     final confirmed = await confirmSettingsAction(
       context,
@@ -349,10 +372,10 @@ class SettingsScreen extends ConsumerWidget {
 
 /// The current vehicle: its name, platform and how it is connected.
 class _VehicleSummary extends ConsumerWidget {
-  const _VehicleSummary({required this.vehicle, required this.tier});
+  const _VehicleSummary({required this.vehicle, required this.link});
 
   final VehicleDefinition vehicle;
-  final DashboardTier tier;
+  final LinkKind link;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -360,9 +383,10 @@ class _VehicleSummary extends ConsumerWidget {
     final snapshot = ref.watch(vehicleStateProvider);
     final live = snapshot.isStateLive;
     final connection = live
-        ? switch (tier) {
-            DashboardTier.remote => 'Connected remotely',
-            DashboardTier.bluetooth => 'Connected over Bluetooth',
+        ? switch (link) {
+            LinkKind.remote => 'Connected remotely',
+            LinkKind.wifi => 'Connected over Wi-Fi',
+            LinkKind.bluetooth => 'Connected over Bluetooth',
           }
         : [
             'Offline',
@@ -466,6 +490,64 @@ class _ConnectOverBluetoothNote extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Asks for the address of the device on the LAN: `ip` or `ip:port`, or empty
+/// to find it automatically. Returns the trimmed text, or null when cancelled.
+class _LanAddressDialog extends StatefulWidget {
+  const _LanAddressDialog({required this.address});
+
+  final String address;
+
+  @override
+  State<_LanAddressDialog> createState() => _LanAddressDialogState();
+}
+
+class _LanAddressDialogState extends State<_LanAddressDialog> {
+  late final _controller = TextEditingController(text: widget.address);
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final text = _controller.text.trim();
+    if (text.isNotEmpty && LanAddress.tryParse(text) == null) {
+      setState(() => _error = 'Enter an address like 192.168.1.20');
+      return;
+    }
+    Navigator.of(context).pop(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Wi-Fi address'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.url,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          labelText: 'Address',
+          hintText: '192.168.1.20',
+          helperText: 'Leave empty to find the device automatically',
+          errorText: _error,
+        ),
+        onSubmitted: (_) => _save(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
       ],
     );
   }

@@ -18,6 +18,8 @@ targets:
         enabled: true
       open_car_builders|secure_channel_constants_builder:
         enabled: true
+      open_car_builders|lan_constants_builder:
+        enabled: true
       open_car_builders|mqtt_config_builder:
         enabled: true
       open_car_builders|proto_builder:

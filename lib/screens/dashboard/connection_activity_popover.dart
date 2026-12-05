@@ -17,10 +17,9 @@ import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_header.dart'
     show formatUpdatedAgo;
-import 'package:open_car_app/screens/dashboard/dashboard_screen.dart'
-    show dashboardTierFor;
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
+import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/widgets/popover_arrow.dart';
 import 'package:open_car_app/widgets/tiles/command_control.dart'
     show kMinTouchTarget;
@@ -223,13 +222,14 @@ class _ContentState extends ConsumerState<_Content> {
     final tokens = context.tokens;
     final snapshot = ref.watch(vehicleStateProvider);
     final entries = ref.watch(connectionActivityProvider);
-    final link = dashboardTierFor(ref.watch(transportTypeProvider));
+    final link = ref.watch(transportTypeProvider).link;
     final live = snapshot.isStateLive;
     final now = DateTime.now();
     final status = live
         ? switch (link) {
-            DashboardTier.remote => 'Connected remotely',
-            DashboardTier.bluetooth => 'Connected over Bluetooth',
+            LinkKind.remote => 'Connected remotely',
+            LinkKind.wifi => 'Connected over Wi-Fi',
+            LinkKind.bluetooth => 'Connected over Bluetooth',
           }
         : 'Offline';
     final detail = _statusDetail(snapshot, entries, now);
@@ -369,9 +369,7 @@ class _EntryRow extends StatelessWidget {
     final tokens = context.tokens;
     final entry = this.entry;
     final failure = entry.isFailure;
-    final lost =
-        entry is ConnectionChangeEntry &&
-        entry.change == ConnectionChange.bluetoothLost;
+    final lost = entry is ConnectionChangeEntry && entry.change.isLoss;
     final icon = switch (entry) {
       ConnectionChangeEntry() => lost ? Symbols.link_off : Symbols.link,
       CommandEntry() => failure ? Symbols.priority_high : Symbols.check,

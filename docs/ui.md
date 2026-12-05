@@ -98,6 +98,7 @@ Two layers: a pinned translucent header over a full-screen scrolling tile grid. 
 |---|---|
 | Connected over MQTT | `● Remote` (accent dot) |
 | Connected over BLE | `● Bluetooth` (accent dot) |
+| Connected over the LAN | `● Wi-Fi` (accent dot) |
 | Not connected / state is stale | `● Offline · Updated 12 min ago` (neutral dot) |
 
 *   While connected there is no update text; it only appears when not connected.
