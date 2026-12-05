@@ -199,6 +199,7 @@ The screenshot predates the single controls tile and the sheet.
     | Banner | When | Action |
     |---|---|---|
     | Wrong vehicle platform | The device reports a different platform (`vehicleStateProvider` sets `mismatchedPlatformId`) | Unpair |
+    | The device has a new identity | The device reports a key other than the one pinned for this vehicle (`deviceIdentityMismatchProvider`, see [Secure channel keys](architecture.md#secure-channel-keys)) | Unpair, or trust the new identity |
     | The device no longer knows this phone | Repeated early drops (`bleBondLostProvider`) | Help, or unpair and pair again |
     | Control isn't approved | The car is identified but the CAN read-write approval is missing or for another car (`canAccessNeedsApproval`) | Review: the approval dialog |
     | Validate this phone | This phone is bonded but not validated in this car ([phone validation](ui-screens.md#phone-validation)) | Validate: the validation flow |

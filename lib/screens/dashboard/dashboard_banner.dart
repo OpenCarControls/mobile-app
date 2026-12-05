@@ -7,6 +7,7 @@ import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/can_access_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
+import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/help_screen.dart';
 import 'package:open_car_app/screens/phone_validation_screen.dart';
@@ -15,7 +16,8 @@ import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/widgets/can_read_write_approval_dialog.dart';
 
 /// The one banner slot at the top of the tile area. Only the most important
-/// banner shows: a wrong vehicle platform, then a lost Bluetooth bond, then
+/// banner shows: a wrong vehicle platform, then a changed device identity,
+/// then a lost Bluetooth bond, then
 /// control that isn't approved, then a phone that isn't validated. See
 /// "Banners" in `docs/ui.md`.
 class DashboardBannerSlot extends ConsumerWidget {
@@ -26,6 +28,7 @@ class DashboardBannerSlot extends ConsumerWidget {
     final mismatchedId = ref.watch(
       vehicleStateProvider.select((s) => s.mismatchedPlatformId),
     );
+    final newIdentity = ref.watch(deviceIdentityMismatchProvider);
     final bondLost = ref.watch(bleBondLostProvider);
     // Only known over Bluetooth: null otherwise.
     final access = ref.watch(canAccessStateProvider);
@@ -47,6 +50,26 @@ class DashboardBannerSlot extends ConsumerWidget {
           (
             label: 'Unpair',
             onPressed: () => ref.read(pairedVehiclesProvider.notifier).unpair(),
+          ),
+        ],
+      );
+    } else if (newIdentity != null) {
+      banner = DashboardBanner(
+        icon: Symbols.key_off,
+        title: 'The device has a new identity',
+        text:
+            'Its key (${newIdentity.keyId}) is not the one this phone '
+            'remembers: it was reset or replaced. Remote access stays off '
+            'until you trust it.',
+        actions: [
+          (
+            label: 'Unpair',
+            onPressed: () => ref.read(pairedVehiclesProvider.notifier).unpair(),
+          ),
+          (
+            label: 'Trust new identity',
+            onPressed: () =>
+                ref.read(deviceIdentityMismatchProvider.notifier).trust(),
           ),
         ],
       );

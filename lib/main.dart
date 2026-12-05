@@ -18,6 +18,7 @@ import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
+import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/theme_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_screen.dart';
@@ -99,6 +100,9 @@ class AppEntryRouter extends ConsumerWidget {
     // Listen from the start of each connection, so the bus health sent when
     // the app subscribes is already there when the settings first show it.
     ref.listen(canBusHealthProvider, (_, _) {});
+    // Enrolls this phone's client key once it is validated in the car, and
+    // pins the device identity (see the provider).
+    ref.listen(clientKeyEnrollmentProvider, (_, _) {});
     final vehicle = ref.watch(selectedVehicleProvider);
     final setupPending = ref.watch(wizardSetupPendingProvider);
     if (vehicle == null || setupPending) return const PairingWizardScreen();

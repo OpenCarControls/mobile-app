@@ -12,16 +12,27 @@ class PairedPhoneInfo {
   /// app doesn't know its own BLE address.
   final bool isThisPhone;
 
+  /// The phone has a client key enrolled, so it can reach the device over the
+  /// secure channel (LAN, relay) as well as Bluetooth.
+  final bool remoteKeyEnrolled;
+
+  /// The label the phone enrolled its key with; empty without a key.
+  final String remoteKeyLabel;
+
   const PairedPhoneInfo({
     required this.deviceId,
     required this.trust,
     required this.isThisPhone,
+    this.remoteKeyEnrolled = false,
+    this.remoteKeyLabel = '',
   });
 
   factory PairedPhoneInfo.fromProto(PairedPhone phone) => PairedPhoneInfo(
     deviceId: List.unmodifiable(phone.deviceId),
     trust: phone.trust,
     isThisPhone: phone.isRequester,
+    remoteKeyEnrolled: phone.remoteKeyEnrolled,
+    remoteKeyLabel: phone.remoteKeyLabel,
   );
 
   bool get isValidated => trust == PhoneTrustLevel.PHONE_TRUST_LEVEL_VALIDATED;
