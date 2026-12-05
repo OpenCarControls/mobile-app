@@ -102,8 +102,12 @@ final connectionActivityRecorderProvider = Provider<void>((ref) {
     if (switched()) return;
     if (next == TransportType.ble) {
       log.recordConnection(ConnectionChange.bluetoothConnected);
+    } else if (next == TransportType.lan) {
+      log.recordConnection(ConnectionChange.wifiConnected);
     } else if (previous == TransportType.ble && next == TransportType.mqtt) {
       log.recordConnection(ConnectionChange.bluetoothLost);
+    } else if (previous == TransportType.lan && next == TransportType.mqtt) {
+      log.recordConnection(ConnectionChange.wifiLost);
     }
   });
 

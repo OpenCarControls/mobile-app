@@ -278,6 +278,7 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
         ..mergeFromMessage(update.systemState);
       current = current.copyWith(system: merged);
       _rememberMqttClientId(update.systemState);
+      _rememberLanAddress(update.systemState);
     }
 
     current = current.copyWith(lastUpdated: DateTime.now(), isStateLive: true);
@@ -308,6 +309,18 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
       ref
           .read(pairedVehiclesProvider.notifier)
           .setMqttClientId(system.mqttClientId),
+    );
+  }
+
+  /// Keeps the device's LAN address, to find it on the LAN again. Only a
+  /// hint (the handshake proves the device), taken from the local links.
+  void _rememberLanAddress(SystemState system) {
+    if (!system.hasLanAddress() || system.lanAddress.isEmpty) return;
+    if (ref.read(transportTypeProvider) == TransportType.mqtt) return;
+    unawaited(
+      ref
+          .read(pairedVehiclesProvider.notifier)
+          .setLanAddress(system.lanAddress),
     );
   }
 
@@ -441,10 +454,10 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
   }
 
   /// Send a system command (e.g. the CAN read-write approval). BLE only: the
-  /// firmware drops system commands from MQTT, so this throws
+  /// firmware drops system commands from MQTT and the LAN, so this throws
   /// [CarTransportException] instead of waiting for the timeout.
   Future<CommandResponse> sendSystemCommand(SystemCommand command) async {
-    if (ref.read(transportTypeProvider) == TransportType.mqtt) {
+    if (!ref.read(transportTypeProvider).carriesSystemCommands) {
       throw const CarTransportException(
         'This needs a Bluetooth connection to the vehicle.',
       );

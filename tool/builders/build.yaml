@@ -15,6 +15,14 @@ builders:
     auto_apply: root_package
     build_to: source
 
+  lan_constants_builder:
+    import: "package:open_car_builders/builders.dart"
+    builder_factories: ["lanConstantsBuilder"]
+    build_extensions:
+      "contracts/opencar/core/v1/transport.toml": ["lib/transport/lan_constants.g.dart"]
+    auto_apply: root_package
+    build_to: source
+
   mqtt_config_builder:
     import: "package:open_car_builders/builders.dart"
     builder_factories: ["mqttConfigBuilder"]
