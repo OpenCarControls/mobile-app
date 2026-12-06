@@ -242,6 +242,59 @@ void main() {
       expect(transport.sent, isEmpty);
       await _end(tester);
     });
+
+    testWidgets('the LAN keeps the Bluetooth-only sections hidden', (
+      tester,
+    ) async {
+      final (transport, _) = await _pump(tester, type: TransportType.lan);
+      transport.emit(
+        DeviceToApp(
+          platformId: virtual_car.kPlatformId,
+          stateUpdate: StateUpdate(
+            systemState: SystemState(firmwareVersion: 'v1.4.2'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final text in bluetoothOnly) {
+        expect(find.text(text), findsNothing, reason: text);
+      }
+      expect(find.textContaining('Stand near the vehicle'), findsOneWidget);
+      expect(find.text('Connected remotely'), findsOneWidget);
+      await _end(tester);
+    });
+  });
+
+  group('Wi-Fi address', () {
+    testWidgets('is saved when valid, and cleared when empty', (tester) async {
+      final (_, container) = await _pump(tester);
+      expect(find.text('Automatic'), findsOneWidget);
+
+      Future<void> enter(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('Wi-Fi address'));
+      await tester.pumpAndSettle();
+      await enter('car:x');
+      expect(find.text('Enter an address like 192.168.1.20'), findsOneWidget);
+      await enter(' 192.168.1.20 ');
+      expect(
+        container.read(pairedVehicleProvider)?.manualLanAddress,
+        '192.168.1.20',
+      );
+      expect(find.text('192.168.1.20'), findsOneWidget);
+
+      await tester.tap(find.text('Wi-Fi address'));
+      await tester.pumpAndSettle();
+      await enter('');
+      expect(container.read(pairedVehicleProvider)?.manualLanAddress, isNull);
+      expect(find.text('Automatic'), findsOneWidget);
+      await _end(tester);
+    });
   });
 
   group('dashboard section', () {

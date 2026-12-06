@@ -9,7 +9,6 @@ import 'package:share_plus/share_plus.dart';
 
 import 'package:open_car_app/formatting/units.dart';
 import 'package:open_car_app/models/connection_activity.dart';
-import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
@@ -17,10 +16,9 @@ import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_header.dart'
     show formatUpdatedAgo;
-import 'package:open_car_app/screens/dashboard/dashboard_screen.dart'
-    show dashboardTierFor;
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
+import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/widgets/popover_arrow.dart';
 import 'package:open_car_app/widgets/tiles/command_control.dart'
     show kMinTouchTarget;
@@ -223,13 +221,17 @@ class _ContentState extends ConsumerState<_Content> {
     final tokens = context.tokens;
     final snapshot = ref.watch(vehicleStateProvider);
     final entries = ref.watch(connectionActivityProvider);
-    final link = dashboardTierFor(ref.watch(transportTypeProvider));
+    final transport = ref.watch(transportTypeProvider);
     final live = snapshot.isStateLive;
     final now = DateTime.now();
     final status = live
-        ? switch (link) {
-            DashboardTier.remote => 'Connected remotely',
-            DashboardTier.bluetooth => 'Connected over Bluetooth',
+        // The log is where the actual transport is named.
+        ? switch (transport) {
+            TransportType.lan => 'Connected over Wi-Fi',
+            TransportType.mqtt => 'Connected remotely',
+            TransportType.ble ||
+            TransportType.stub ||
+            TransportType.http => 'Connected over Bluetooth',
           }
         : 'Offline';
     final detail = _statusDetail(snapshot, entries, now);
@@ -369,9 +371,7 @@ class _EntryRow extends StatelessWidget {
     final tokens = context.tokens;
     final entry = this.entry;
     final failure = entry.isFailure;
-    final lost =
-        entry is ConnectionChangeEntry &&
-        entry.change == ConnectionChange.bluetoothLost;
+    final lost = entry is ConnectionChangeEntry && entry.change.isLoss;
     final icon = switch (entry) {
       ConnectionChangeEntry() => lost ? Symbols.link_off : Symbols.link,
       CommandEntry() => failure ? Symbols.priority_high : Symbols.check,

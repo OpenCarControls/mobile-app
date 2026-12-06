@@ -7,6 +7,7 @@ import 'package:open_car_app/config/mqtt_broker_config.g.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
+import 'package:open_car_app/providers/lan_link_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
@@ -18,8 +19,8 @@ import 'package:open_car_app/transport/mqtt_transport.dart';
 
 /// Returned by [carTransportProvider] when there is no link to build: during
 /// the brief window between unpairing and provider disposal, so that dependent
-/// providers don't crash, and out of Bluetooth range until the device has
-/// reported its MQTT client ID.
+/// providers don't crash, and out of Bluetooth and LAN reach until the device
+/// has reported its MQTT client ID.
 class _NullCarTransport implements CarTransport {
   const _NullCarTransport();
   @override
@@ -69,6 +70,9 @@ final carTransportProvider = Provider<CarTransport>((ref) {
   }
 
   final ble = ref.watch(bleConnectionProvider);
+  // Keeps the LAN link listened to while Bluetooth is up, so that it lets go
+  // of its link as soon as Bluetooth is ready rather than on its next read.
+  ref.listen(lanLinkProvider, (_, _) {});
 
   if (ble is BleReady) {
     final transport = BleCarTransport(
@@ -85,6 +89,14 @@ final carTransportProvider = Provider<CarTransport>((ref) {
     );
     ref.onDispose(transport.dispose);
     return transport;
+  }
+
+  // Then the LAN, when the phone and the device share a network. The link
+  // belongs to [lanLinkProvider], which disposes it: not here.
+  final lan = ref.watch(lanLinkProvider);
+  if (lan != null) {
+    dev.log('Using LAN transport (${lan.address})', name: 'TransportProvider');
+    return lan;
   }
 
   // Fall back to MQTT. Use persisted broker config if available (reserved for

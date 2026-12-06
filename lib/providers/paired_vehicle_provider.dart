@@ -105,6 +105,30 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
     );
   }
 
+  /// Remembers the current vehicle's last known LAN address (`ip:port`). The
+  /// device repeats it, so this does nothing unless it changed.
+  Future<void> setLanAddress(String address) async {
+    final current = state.current;
+    if (current == null || current.lanAddress == address) return;
+    await _update(
+      current.id,
+      (vehicle) => vehicle.copyWith(lanAddress: address),
+    );
+  }
+
+  /// Sets the LAN address the user entered for the current vehicle, or clears
+  /// it with null.
+  Future<void> setManualLanAddress(String? address) async {
+    final current = state.current;
+    if (current == null) return;
+    await _update(
+      current.id,
+      (vehicle) => address == null
+          ? vehicle.copyWith(clearManualLanAddress: true)
+          : vehicle.copyWith(manualLanAddress: address),
+    );
+  }
+
   /// Pins [identity] for the current vehicle if it has none, and says how it
   /// compares with the pinned one. Never replaces a pinned identity: that is
   /// [replaceDeviceIdentity], once the user agrees.

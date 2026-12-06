@@ -70,6 +70,15 @@ class PairedVehicleConfig {
   /// client key (app data cleared) is enrolled again.
   final List<int>? enrolledClientKey;
 
+  /// The device's last known LAN address (`ip:port`): the last one it
+  /// reported (`SystemState.lan_address`) or answered on. Only a hint for
+  /// finding it on the LAN.
+  final String? lanAddress;
+
+  /// A LAN address the user entered, for networks where discovery is
+  /// blocked. Tried before discovery.
+  final String? manualLanAddress;
+
   const PairedVehicleConfig({
     String? id,
     this.name,
@@ -86,11 +95,14 @@ class PairedVehicleConfig {
     this.devicePublicKey,
     this.deviceKeyId,
     this.enrolledClientKey,
+    this.lanAddress,
+    this.manualLanAddress,
   }) : id = id ?? vehicleId;
 
   /// A copy with the given fields replaced. [clearName] goes back to the
   /// platform's name. [clearEnrolledClientKey] forgets which client key the
-  /// device accepted.
+  /// device accepted. [clearManualLanAddress] forgets the address the user
+  /// entered.
   PairedVehicleConfig copyWith({
     String? id,
     String? name,
@@ -100,6 +112,9 @@ class PairedVehicleConfig {
     String? deviceKeyId,
     List<int>? enrolledClientKey,
     bool clearEnrolledClientKey = false,
+    String? lanAddress,
+    String? manualLanAddress,
+    bool clearManualLanAddress = false,
   }) => PairedVehicleConfig(
     id: id ?? this.id,
     name: clearName ? null : name ?? this.name,
@@ -118,6 +133,10 @@ class PairedVehicleConfig {
     enrolledClientKey: clearEnrolledClientKey
         ? null
         : enrolledClientKey ?? this.enrolledClientKey,
+    lanAddress: lanAddress ?? this.lanAddress,
+    manualLanAddress: clearManualLanAddress
+        ? null
+        : manualLanAddress ?? this.manualLanAddress,
   );
 
   /// Keys what is stored per vehicle (saved layouts, cached state, activity
@@ -156,6 +175,8 @@ class PairedVehicleConfig {
     if (deviceKeyId != null) 'deviceKeyId': deviceKeyId,
     if (enrolledClientKey != null)
       'enrolledClientKey': base64Encode(enrolledClientKey!),
+    if (lanAddress != null) 'lanAddress': lanAddress,
+    if (manualLanAddress != null) 'manualLanAddress': manualLanAddress,
   };
 
   factory PairedVehicleConfig._fromJson(Map<String, dynamic> j) =>
@@ -177,6 +198,8 @@ class PairedVehicleConfig {
         devicePublicKey: _bytes(j['devicePublicKey']),
         deviceKeyId: j['deviceKeyId'] as String?,
         enrolledClientKey: _bytes(j['enrolledClientKey']),
+        lanAddress: j['lanAddress'] as String?,
+        manualLanAddress: j['manualLanAddress'] as String?,
       );
 
   static List<int>? _bytes(Object? base64) =>

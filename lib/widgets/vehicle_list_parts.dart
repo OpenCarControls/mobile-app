@@ -9,9 +9,8 @@ import 'package:open_car_app/providers/vehicle_list_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_header.dart'
     show connectionLabel, formatUpdatedAgo;
-import 'package:open_car_app/screens/dashboard/dashboard_screen.dart'
-    show dashboardTierFor;
 import 'package:open_car_app/theme/vehicle_skin.dart';
+import 'package:open_car_app/transport/car_transport.dart';
 
 /// A vehicle's circular avatar, in its own skin's colours so that the cars in
 /// a list are easy to tell apart.
@@ -69,7 +68,7 @@ String vehicleStatusText(WidgetRef ref, VehicleListEntry entry) {
   final state = entry.current
       ? connectionLabel(
           ref.watch(vehicleStateProvider),
-          dashboardTierFor(ref.watch(transportTypeProvider)),
+          ref.watch(transportTypeProvider).link,
           now,
         )
       : idleVehicleState(entry.summary, now);

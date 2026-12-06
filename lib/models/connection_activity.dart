@@ -2,7 +2,16 @@
 const kConnectionActivityMaxEntries = 200;
 
 /// A change in how the phone reaches the vehicle.
-enum ConnectionChange { bluetoothConnected, bluetoothLost, remoteConnected }
+enum ConnectionChange {
+  bluetoothConnected,
+  bluetoothLost,
+  wifiConnected,
+  wifiLost,
+  remoteConnected;
+
+  /// Whether this ends the connection the app had.
+  bool get isLoss => this == bluetoothLost || this == wifiLost;
+}
 
 /// What came of a command the user sent, in the log's fixed plain words. Raw
 /// device or transport messages are never logged.
@@ -44,12 +53,15 @@ final class ConnectionChangeEntry extends ConnectionActivityEntry {
   String get title => switch (change) {
     ConnectionChange.bluetoothConnected => 'Bluetooth connected',
     ConnectionChange.bluetoothLost => 'Bluetooth link lost',
+    ConnectionChange.wifiConnected => 'Wi-Fi connected',
+    ConnectionChange.wifiLost => 'Wi-Fi link lost',
     ConnectionChange.remoteConnected => 'Remote connected',
   };
 
   @override
   String? get detail => switch (change) {
-    ConnectionChange.bluetoothLost => 'Switched to remote',
+    ConnectionChange.bluetoothLost ||
+    ConnectionChange.wifiLost => 'Switched to remote',
     _ => null,
   };
 
@@ -62,7 +74,7 @@ final class ConnectionChangeEntry extends ConnectionActivityEntry {
 DateTime? connectedSince(List<ConnectionActivityEntry> entries) {
   for (final entry in entries) {
     if (entry is ConnectionChangeEntry) {
-      return entry.change == ConnectionChange.bluetoothLost ? null : entry.time;
+      return entry.change.isLoss ? null : entry.time;
     }
   }
   return null;

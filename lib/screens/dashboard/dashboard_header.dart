@@ -14,10 +14,9 @@ import 'package:open_car_app/providers/pending_command_controls_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/dashboard/connection_activity_popover.dart';
 import 'package:open_car_app/screens/dashboard/vehicle_switcher.dart';
-import 'package:open_car_app/screens/dashboard/dashboard_screen.dart'
-    show dashboardTierFor;
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
+import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/widgets/stale_values.dart';
 import 'package:open_car_app/widgets/tiles/command_control.dart';
 import 'package:open_car_app/widgets/tiles/state_tile.dart';
@@ -566,7 +565,7 @@ class _ConnectionPillState extends ConsumerState<ConnectionPill> {
     });
     final tokens = context.tokens;
     // The real link, whichever tier the dashboard shows.
-    final link = dashboardTierFor(ref.watch(transportTypeProvider));
+    final link = ref.watch(transportTypeProvider).link;
     final snapshot = widget.snapshot;
     final pending = ref.watch(
       pendingCommandControlsProvider.select((ids) => ids.isNotEmpty),
@@ -645,12 +644,12 @@ class _ConnectionPillState extends ConsumerState<ConnectionPill> {
 /// The connection pill's text: the live link, or how old [snapshot] is.
 String connectionLabel(
   VehicleSnapshot snapshot,
-  DashboardTier link,
+  LinkKind linkKind,
   DateTime now,
 ) => snapshot.isStateLive
-    ? switch (link) {
-        DashboardTier.remote => 'Remote',
-        DashboardTier.bluetooth => 'Bluetooth',
+    ? switch (linkKind) {
+        LinkKind.remote => 'Remote',
+        LinkKind.bluetooth => 'Bluetooth',
       }
     : [
         'Offline',

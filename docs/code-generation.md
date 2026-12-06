@@ -18,11 +18,14 @@ It does not need to run on every build, only when its inputs change. Unlike Rust
 | `contracts/**/*.proto` | `lib/generated/**/*.pb.dart` | `ProtoBuilder` |
 | `contracts/opencar/cars/*/v1/meta.toml` + `transport.toml` | `lib/cars/<vehicle>/constants.g.dart` | `ConstantsBuilder` |
 | `contracts/opencar/core/v1/transport.toml` (`[secure_channel]`) | `lib/secure/secure_channel_constants.g.dart` | `SecureChannelConstantsBuilder` |
+| `contracts/opencar/core/v1/transport.toml` (`[lan]`) | `lib/transport/lan_constants.g.dart` | `LanConstantsBuilder` |
 | `config.toml.example` (+ optional `config.toml`, and the `certs/` files it names) | `lib/config/mqtt_broker_config.g.dart` | `MqttConfigBuilder` |
 
 **`constants.g.dart`** exposes: `kPlatformId` (CRC32), `kPlatformName`, `kCanBusCount`, BLE UUIDs, MQTT topic templates, `kBlePairingWindowSeconds`, `kBleScanTimeoutSeconds`, and the BLE size and chunking constants (`kBleAttMtu`, `kBleMaxChunkBytes`, `kBleMaxMessageBytes`, `kBleChunk*`, `kBleCrcBytes`, `kBleMaxChunks`, `kBleMinAttMtu`, `kBleReassemblyTimeoutMs`). Never copy-paste TOML values — always import from the generated file.
 
 **`secure_channel_constants.g.dart`** exposes the [secure channel](architecture.md#secure-channel-keys) constants, which don't depend on the vehicle: `kSecureChannelProtocol`, `kSecureChannelPrologueLabel`, the frame types (`kSecureFrameType*`) and the sizes, limits and timeouts (`kSecureChannel*`).
+
+**`lan_constants.g.dart`** exposes [LAN direct](architecture.md#lan-direct)'s constants: `kLanTcpPort`, `kLanConnectTimeoutMs`, `kLanKeepaliveSeconds`, the mDNS service and TXT keys (`kLanMdns*`), the UDP probe's port, magics, sizes and timing (`kLanUdpDiscoveryPort`, `kLanProbe*`, `kLanReply*`), and `kLanDiscoveryOrder`.
 
 **`mqtt_broker_config.g.dart`** exposes: `kMqttBrokerHost/Port`, `kMqttUsername/Password` (empty with mTLS), `kMqttCaCertPem`, `kMqttClientCertPem`, `kMqttClientKeyPem` (the PEM files of `[broker]`, empty when unused; see [MQTT over TLS](mqtt-tls.md)), `kMqttClientId`, `kDebugServerHost/Port`, `kDebugServerPollingIntervalMs`.
 
