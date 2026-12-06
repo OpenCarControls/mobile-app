@@ -19,6 +19,7 @@ import 'package:open_car_app/config/vehicle_state_cache_config.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/models/vehicle_summary.dart';
 import 'package:open_car_app/transport/car_transport.dart';
+import 'package:open_car_app/transport/mqtt_relay_constants.g.dart';
 
 class VehicleSnapshot {
   /// Decoded vehicle-specific basic state. Cast to the vehicle's BasicState
@@ -119,9 +120,18 @@ class CommandRejectedException implements Exception {
   String toString() => message;
 }
 
-/// How long the vehicle state stays live without an update from the device. The command
-/// availability expires with it, over BLE and MQTT alike.
+/// How long the vehicle state stays live without an update from the device,
+/// except over the MQTT relay ([stateLivenessTimeout]).
 const kStateLivenessTimeout = Duration(seconds: 30);
+
+/// How long the vehicle state and the command availability stay live over
+/// [transport] without an update from the device. Over the MQTT relay the
+/// device repeats them every 30 s only, so they last as long as the session
+/// does without a frame.
+Duration stateLivenessTimeout(TransportType transport) =>
+    transport == TransportType.mqtt
+    ? const Duration(milliseconds: kMqttRelayReceiveTimeoutMs)
+    : kStateLivenessTimeout;
 
 /// How long a refusal can take to come back from the device.
 const _refusalWait = Duration(seconds: 3);
@@ -226,7 +236,8 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
     if (!msg.hasStateUpdate()) return;
 
     _livenessTimer?.cancel();
-    _livenessTimer = Timer(kStateLivenessTimeout, () {
+    final timeout = stateLivenessTimeout(ref.read(transportTypeProvider));
+    _livenessTimer = Timer(timeout, () {
       if (state.isStateLive || state.isAdvancedStateLive) {
         state = state.copyWith(isStateLive: false, isAdvancedStateLive: false);
       }
