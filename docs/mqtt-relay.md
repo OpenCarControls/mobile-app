@@ -6,10 +6,12 @@ Away from the car (out of Bluetooth and Wi-Fi reach), the app reaches the device
 
 Each vehicle has its own broker settings, set in Settings > MQTT broker (`MqttBrokerScreen`):
 
-*   **Address:** `mqtt://host` (plain TCP, port 1883) or `mqtts://host` (TLS, port 8883), with an optional `:port`. A bare `host[:port]` is plain MQTT.
+*   **Protocol and host:** MQTT (plain TCP, port 1883) or MQTTS (TLS, port 8883), and the host with an optional `:port`. They are stored as one URL, `mqtt://host[:port]` or `mqtts://host[:port]`.
 *   **Username and password:** optional.
-*   **CA certificate:** optional, with `mqtts://`. Without one the app trusts the phone's usual certificate authorities (a hosted broker with a public certificate); with one, only that CA (your own).
-*   **Client certificate and key:** optional, with `mqtts://`, for a broker that asks for the phone's certificate (mTLS). Both or neither.
+*   **CA certificate:** optional, with MQTTS. Without one the app trusts the phone's usual certificate authorities (a hosted broker with a public certificate); with one, only that CA (your own).
+*   **Client certificate and key:** optional, with MQTTS, for a broker that asks for the phone's certificate (mTLS). Both or neither.
+
+The certificates and key are picked from files (PEM) with the system file picker: `TextFilePicker` calls the `opencar/files` channel, which `MainActivity` answers with `ACTION_OPEN_DOCUMENT`. That grants access to the one file picked, so the app needs no storage permission, and it reads at most 64 KB.
 
 `MqttBrokerSettings.problem` checks them before saving. They are kept in secure storage (`MqttBrokerStore` on the `SecretStore`, Android Keystore-backed), never in `SharedPreferences`, and deleted when the vehicle is unpaired.
 
@@ -19,7 +21,7 @@ The screen also shows the device key ID and this phone's client key ID, for the 
 
 ## How it works
 
-`MqttCarTransport` (`lib/transport/mqtt_transport.dart`) is the last choice of `carTransportProvider`, after Bluetooth and the LAN. It runs when the vehicle has broker settings without a problem, a pinned device identity and an enrolled client key (both set up over Bluetooth).
+`MqttCarTransport` (`lib/transport/mqtt_transport.dart`) is the last choice of `carTransportProvider`, after Bluetooth and the LAN. It runs when the vehicle has broker settings without a problem, a pinned device identity and an enrolled client key (both set up over Bluetooth). Only a ready Bluetooth link replaces it: a Bluetooth connect attempt that starts or fails while the car is out of reach leaves the relay connection alone.
 
 *   **Broker connection:** an `MqttRelayClient` (`Mqtt5RelayClient` on `mqtt5_client`), new for each connection, subscribes to its client topic `opencar/{device_key_id}/c/{client_key_id}` and publishes to its device topic `opencar/{device_key_id}/d/{client_key_id}`, at QoS 1, never retained. A connection attempt gives up after 15 s. It reconnects with a growing delay (1 s, 2 s, … up to 30 s), and keeps reporting the last failure until an attempt succeeds. Settings that don't parse stop it until they change.
 *   **Secure channel:** a `SecureChannel` over the topics, one frame per MQTT message. The first heartbeat handshakes. A broker reconnect starts a new channel, because the device ends the sessions of a broker connection that dropped.
