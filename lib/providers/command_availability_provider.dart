@@ -220,7 +220,7 @@ String commandUnavailableReason({
   required CanAccessState? canAccess,
   required PhoneAccessState? phoneAccess,
 }) {
-  if (transport == TransportType.mqtt && set == CommandSet.advanced) {
+  if (transport.isRemote && set == CommandSet.advanced) {
     return 'This needs a Bluetooth connection to the car.';
   }
   if (canAccess != null && canAccessNeedsApproval(canAccess)) {

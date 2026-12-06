@@ -333,6 +333,27 @@ void main() {
       );
     });
 
+    test('closes when the device stays silent', () async {
+      final transport = await LanCarTransport.connect(
+        address: address(),
+        clientKey: clientKey,
+        device: identity,
+        receiveTimeout: const Duration(milliseconds: 300),
+      );
+      addTearDown(transport.dispose);
+      var closed = false;
+      unawaited(transport.closed.then((_) => closed = true));
+      // A frame from the device restarts the wait.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final answer = transport.messages.first;
+      await transport.send(AppToDevice(messageId: Int64(3)));
+      await answer;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(closed, isFalse);
+      // Then nothing more arrives.
+      await transport.closed.timeout(const Duration(seconds: 2));
+    });
+
     test('fails when the answer is not from the pinned device', () async {
       final other = PinnedDeviceIdentity(
         publicKey: x25519PublicKey(_key(0x40)),

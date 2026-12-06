@@ -21,15 +21,17 @@ enum TransportType {
   http,
 }
 
-/// How the user names a link: Bluetooth, the local Wi-Fi, or remote.
-enum LinkKind { bluetooth, wifi, remote }
+/// How the user names a link: Bluetooth, or remote for any other path to the
+/// car (the LAN, MQTT, later the relay). Only the connection log names the
+/// actual transport.
+enum LinkKind { bluetooth, remote }
 
 extension TransportTypeLink on TransportType {
-  /// What the user calls this link. The stub and HTTP debug transports behave
-  /// like Bluetooth.
+  /// What the user calls this link. The remote ones carry the basic state and
+  /// basic commands only. The stub and HTTP debug transports behave like
+  /// Bluetooth.
   LinkKind get link => switch (this) {
-    TransportType.mqtt => LinkKind.remote,
-    TransportType.lan => LinkKind.wifi,
+    TransportType.mqtt || TransportType.lan => LinkKind.remote,
     TransportType.ble ||
     TransportType.stub ||
     TransportType.http => LinkKind.bluetooth,
@@ -38,6 +40,9 @@ extension TransportTypeLink on TransportType {
   /// Whether system commands (phones, approval, validation, restart) go over
   /// this link. They need physical presence, so only Bluetooth carries them.
   bool get carriesSystemCommands => link == LinkKind.bluetooth;
+
+  /// Whether this is a remote link: basic state and basic commands only.
+  bool get isRemote => link == LinkKind.remote;
 }
 
 /// Thrown by [CarTransport.send] when the message can't be sent, e.g. the

@@ -649,7 +649,6 @@ String connectionLabel(
 ) => snapshot.isStateLive
     ? switch (linkKind) {
         LinkKind.remote => 'Remote',
-        LinkKind.wifi => 'Wi-Fi',
         LinkKind.bluetooth => 'Bluetooth',
       }
     : [

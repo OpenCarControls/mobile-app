@@ -72,7 +72,8 @@ class _FakeLink implements LanLink {
 }
 
 class _FakeAccess extends LanAccess {
-  _FakeAccess({this.found = const [], this.reachable = const {}});
+  _FakeAccess({this.found = const [], Set<LanAddress>? reachable})
+    : reachable = reachable ?? {};
 
   /// What mDNS finds.
   final List<LanAddress> found;
@@ -82,6 +83,19 @@ class _FakeAccess extends LanAccess {
 
   bool network = true;
   final attempts = <LanAddress>[];
+  final _onResume = <void Function()>[];
+
+  void resume() {
+    for (final callback in [..._onResume]) {
+      callback();
+    }
+  }
+
+  @override
+  void Function() watchResume(void Function() onResume) {
+    _onResume.add(onResume);
+    return () => _onResume.remove(onResume);
+  }
   final links = <_FakeLink>[];
   PinnedDeviceIdentity? device;
 
@@ -115,8 +129,12 @@ class _FakeAccess extends LanAccess {
 }
 
 class _FakeBle extends BleConnectionNotifier {
+  _FakeBle([this.initial = const BleDisconnected()]);
+
+  final BleConnectionState initial;
+
   @override
-  BleConnectionState build() => const BleDisconnected();
+  BleConnectionState build() => initial;
 
   void set(BleConnectionState next) => state = next;
 }
@@ -124,6 +142,7 @@ class _FakeBle extends BleConnectionNotifier {
 ProviderContainer _container(
   _FakeAccess access, {
   PairedVehicleConfig? config,
+  BleConnectionState ble = const BleDisconnected(),
 }) {
   final container = ProviderContainer(
     overrides: [
@@ -132,7 +151,7 @@ ProviderContainer _container(
       ),
       lanAccessProvider.overrideWithValue(access),
       secretStoreProvider.overrideWithValue(_MemoryStore()),
-      bleConnectionProvider.overrideWith(_FakeBle.new),
+      bleConnectionProvider.overrideWith(() => _FakeBle(ble)),
     ],
   );
   addTearDown(container.dispose);
@@ -156,7 +175,18 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('lanDiscoverySources', () {
-    test('the manual address, then the contract order', () async {
+    test('the contract order', () async {
+      final sources = lanDiscoverySources(
+        manual: null,
+        lastKnown: lastKnown,
+        mdns: const KnownAddresses([fromMdns]),
+        udpProbe: const KnownAddresses([]),
+      );
+      final found = [for (final s in sources) ...await s.find(_keyId)];
+      expect(found, [fromMdns, lastKnown]);
+    });
+
+    test('only the manual address when there is one', () async {
       final sources = lanDiscoverySources(
         manual: manual,
         lastKnown: lastKnown,
@@ -164,7 +194,7 @@ void main() {
         udpProbe: const KnownAddresses([]),
       );
       final found = [for (final s in sources) ...await s.find(_keyId)];
-      expect(found, [manual, fromMdns, lastKnown]);
+      expect(found, [manual]);
     });
 
     test('leaves out what is unknown', () {
@@ -184,7 +214,7 @@ void main() {
   });
 
   group('lanLinkProvider', () {
-    test('connects to the manual address first, with the pinned key', () async {
+    test('connects to the manual address, with the pinned key', () async {
       final access = _FakeAccess(found: [fromMdns], reachable: {manual});
       final container = _container(
         access,
@@ -201,6 +231,18 @@ void main() {
         container.read(pairedVehicleProvider)?.lanAddress,
         manual.toString(),
       );
+    });
+
+    test('a wrong manual address stays wrong', () async {
+      final access = _FakeAccess(found: [fromMdns], reachable: {fromMdns});
+      final container = _container(
+        access,
+        config: _config.copyWith(manualLanAddress: manual.toString()),
+      );
+      await _settle();
+
+      expect(access.attempts, [manual]);
+      expect(container.read(lanLinkProvider), isNull);
     });
 
     test('falls back to the last known address', () async {
@@ -257,6 +299,36 @@ void main() {
       expect(container.read(lanLinkProvider), isNull);
     });
 
+    test('searches right away when the app resumes', () async {
+      final access = _FakeAccess(found: [fromMdns]);
+      final container = _container(access);
+      await _settle();
+      expect(access.attempts, [fromMdns]);
+
+      // The phone is back on the car's network before the next retry.
+      access.reachable.add(fromMdns);
+      access.resume();
+      await _settle();
+      expect(access.attempts, [fromMdns, fromMdns]);
+      expect(container.read(lanLinkProvider), access.links.single);
+
+      // Nothing to do with a link up.
+      access.resume();
+      await _settle();
+      expect(access.attempts, hasLength(2));
+    });
+
+    test('waits a moment while Bluetooth is connecting', () async {
+      final access = _FakeAccess(found: [fromMdns], reachable: {fromMdns});
+      final container = _container(access, ble: const BleConnecting('ble'));
+      await _settle();
+      expect(access.attempts, isEmpty);
+
+      await Future<void>.delayed(lanBluetoothGrace);
+      await _settle();
+      expect(container.read(lanLinkProvider), access.links.single);
+    });
+
     test('searches again after the link drops', () async {
       final access = _FakeAccess(found: [fromMdns], reachable: {fromMdns});
       final container = _container(access);
@@ -275,11 +347,12 @@ void main() {
   });
 
   group('the Wi-Fi link in the app', () {
-    test('is a Wi-Fi link with the Bluetooth dashboard', () {
-      expect(TransportType.lan.link, LinkKind.wifi);
+    test('is a remote link with the remote dashboard', () {
+      expect(TransportType.lan.link, LinkKind.remote);
+      expect(TransportType.lan.isRemote, isTrue);
       expect(TransportType.lan.carriesSystemCommands, isFalse);
       expect(TransportType.ble.carriesSystemCommands, isTrue);
-      expect(dashboardTierFor(TransportType.lan), DashboardTier.bluetooth);
+      expect(dashboardTierFor(TransportType.lan), DashboardTier.remote);
     });
 
     test('its losses end the connection in the log', () {

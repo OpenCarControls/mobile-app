@@ -46,6 +46,12 @@ class LanConstantsBuilder implements Builder {
       'kLanProtocolVersion': value<int>(lan, 'lan', 'protocol_version'),
       'kLanConnectTimeoutMs': value<int>(lan, 'lan', 'connect_timeout_ms'),
       'kLanKeepaliveSeconds': value<int>(lan, 'lan', 'keepalive_seconds'),
+      'kLanSystemStateRepeatMs': value<int>(
+        lan,
+        'lan',
+        'system_state_repeat_ms',
+      ),
+      'kLanReceiveTimeoutMs': value<int>(lan, 'lan', 'receive_timeout_ms'),
       'kLanMdnsBrowseTimeoutMs': value<int>(
         mdns,
         'lan.mdns',

@@ -3,6 +3,7 @@ import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
@@ -28,6 +29,11 @@ class LanAccess {
 
   LanDiscoverySource get udpProbe => const UdpProbeDiscovery();
 
+  /// Calls [onResume] each time the app comes back to the foreground, until
+  /// the returned function is called.
+  void Function() watchResume(void Function() onResume) =>
+      AppLifecycleListener(onResume: onResume).dispose;
+
   /// Connects to [address] and handshakes with [device].
   Future<LanLink> connect(
     LanAddress address,
@@ -42,8 +48,9 @@ class LanAccess {
 
 final lanAccessProvider = Provider<LanAccess>((_) => const LanAccess());
 
-/// Where to look for the device, in order: the address the user entered, then
-/// the contract's discovery order (mDNS, the UDP probe, the last address the
+/// Where to look for the device: only the address the user entered when there
+/// is one (a wrong one stays wrong, it is never worked around), else the
+/// contract's discovery order (mDNS, the UDP probe, the last address the
 /// device reported or answered on).
 List<LanDiscoverySource> lanDiscoverySources({
   required LanAddress? manual,
@@ -51,10 +58,9 @@ List<LanDiscoverySource> lanDiscoverySources({
   required LanDiscoverySource mdns,
   required LanDiscoverySource udpProbe,
 }) {
+  if (manual != null) return [KnownAddresses([manual])];
   final last = lastKnown == null ? null : KnownAddresses([lastKnown]);
-  final sources = <LanDiscoverySource>[
-    if (manual != null) KnownAddresses([manual]),
-  ];
+  final sources = <LanDiscoverySource>[];
   for (final step in kLanDiscoveryOrder) {
     final source = switch (step) {
       'mdns' => mdns,
@@ -72,6 +78,9 @@ List<LanDiscoverySource> lanDiscoverySources({
 Duration lanRetryDelay(int attempt) =>
     _retryDelays[min(attempt, _retryDelays.length - 1)];
 
+/// How long the first search waits while Bluetooth is still connecting.
+const lanBluetoothGrace = Duration(seconds: 3);
+
 const _retryDelays = [
   Duration(seconds: 2),
   Duration(seconds: 5),
@@ -85,19 +94,24 @@ const _retryDelays = [
 /// Searches for the device and connects when Bluetooth isn't ready, the app
 /// has pinned the device identity and enrolled its client key, and the phone
 /// is on a local network. Searches again with a growing delay when nothing
-/// answers, and soon after the link drops. Owns the link: it is disposed here
-/// when Bluetooth comes back, the vehicle changes or the link drops, never by
-/// [carTransportProvider].
+/// answers, soon after the link drops, and right away when the app comes back
+/// to the foreground. The first search waits [lanBluetoothGrace] while
+/// Bluetooth is connecting (when the app starts, or right after Bluetooth
+/// dropped), so a car in Bluetooth range isn't reached over the LAN first.
+/// Owns the link: it is disposed here when Bluetooth comes back, the vehicle
+/// changes or the link drops, never by [carTransportProvider].
 class LanLinkNotifier extends Notifier<LanLink?> {
   /// Bumped on every rebuild and disposal, so a search that outlived its
   /// conditions drops its result.
   int _generation = 0;
   Timer? _retry;
   LanLink? _link;
+  bool _searching = false;
 
   @override
   LanLink? build() {
     final generation = ++_generation;
+    _searching = false;
     ref.onDispose(() {
       _generation++;
       _retry?.cancel();
@@ -122,18 +136,38 @@ class LanLinkNotifier extends Notifier<LanLink?> {
     // The manual address is watched so that setting it searches again.
     if (!access.supported || bleReady) return null;
     if (id == null || keyId == null || !enrolled) return null;
-    unawaited(_search(generation, 0));
+    final stopWatching = access.watchResume(() => _searchNow(generation));
+    ref.onDispose(stopWatching);
+    if (ref.read(bleConnectionProvider) is BleConnecting) {
+      _retry = Timer(lanBluetoothGrace, () {
+        if (!_stale(generation)) unawaited(_search(generation, 0));
+      });
+    } else {
+      unawaited(_search(generation, 0));
+    }
     return null;
+  }
+
+  /// Searches right away when there is no link and no search running (the
+  /// app came back to the foreground, maybe on another network).
+  void _searchNow(int generation) {
+    if (_stale(generation) || _link != null || _searching) return;
+    _retry?.cancel();
+    _retry = null;
+    unawaited(_search(generation, 0));
   }
 
   bool _stale(int generation) => generation != _generation;
 
   Future<void> _search(int generation, int attempt) async {
     LanLink? link;
+    _searching = true;
     try {
       link = await _find(generation);
     } catch (e) {
       dev.log('LAN search failed: $e', name: 'LanLink');
+    } finally {
+      if (!_stale(generation)) _searching = false;
     }
     if (_stale(generation)) {
       link?.dispose();

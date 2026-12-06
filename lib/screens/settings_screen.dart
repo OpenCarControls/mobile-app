@@ -147,7 +147,7 @@ class SettingsScreen extends ConsumerWidget {
           title: 'Edit dashboard',
           subtitle: editable
               ? 'Rearrange, resize, add or remove tiles'
-              : ref.watch(transportTypeProvider) == TransportType.mqtt
+              : ref.watch(transportTypeProvider).isRemote
               ? 'Connect over Bluetooth to edit the tiles'
               : 'Validate this phone to edit the tiles',
           enabled: editable,
@@ -385,7 +385,6 @@ class _VehicleSummary extends ConsumerWidget {
     final connection = live
         ? switch (link) {
             LinkKind.remote => 'Connected remotely',
-            LinkKind.wifi => 'Connected over Wi-Fi',
             LinkKind.bluetooth => 'Connected over Bluetooth',
           }
         : [
@@ -537,7 +536,7 @@ class _LanAddressDialogState extends State<_LanAddressDialog> {
         decoration: InputDecoration(
           labelText: 'Address',
           hintText: '192.168.1.20',
-          helperText: 'Leave empty to find the device automatically',
+          helperText: 'Only this address is used. Leave empty to search.',
           errorText: _error,
         ),
         onSubmitted: (_) => _save(),

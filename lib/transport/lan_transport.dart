@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -110,18 +111,34 @@ abstract interface class LanLink implements CarTransport {
 }
 
 /// A [CarTransport] over the LAN: a connected socket with an established
-/// secure channel session. The device sends the full state, like over
-/// Bluetooth, and accepts basic and advanced vehicle commands from a
-/// validated phone; system commands need Bluetooth.
+/// secure channel session. Like MQTT, it is the remote tier: the device sends
+/// the basic state only and accepts basic vehicle commands from a validated
+/// phone; advanced and system commands need Bluetooth.
 ///
 /// Made with [connect], which only returns once the handshake with the pinned
 /// device key succeeded: whatever address it was given, that is what proves
-/// it is the device. [closed] completes when the link drops.
+/// it is the device. [closed] completes when the link drops, including when
+/// nothing at all arrives from the device for the receive timeout (it repeats
+/// its system state well within it), so a dead link is noticed long before
+/// TCP would.
 class LanCarTransport implements LanLink {
-  LanCarTransport._(this.address, this._pipe, this._channel, this._keepalive) {
+  LanCarTransport._(
+    this.address,
+    this._pipe,
+    this._channel,
+    this._keepalive,
+    this._receiveTimeout,
+  ) {
     _timer = Timer.periodic(_keepalive, (_) => _sendKeepaliveIfIdle());
     _channelMessages = _channel.messages.listen(_forward);
-    unawaited(_pipe.closed.then((_) => _messages.close()));
+    _received = _pipe.frames.listen((_) => _armReceiveTimeout());
+    _armReceiveTimeout();
+    unawaited(
+      _pipe.closed.then((_) {
+        _receiveTimer?.cancel();
+        return _messages.close();
+      }),
+    );
   }
 
   /// Connects to [address], then handshakes with [device] using [clientKey].
@@ -139,6 +156,9 @@ class LanCarTransport implements LanLink {
       milliseconds: kSecureChannelHandshakeTimeoutMs,
     ),
     Duration keepalive = const Duration(seconds: kLanKeepaliveSeconds),
+    Duration receiveTimeout = const Duration(
+      milliseconds: kLanReceiveTimeoutMs,
+    ),
   }) async {
     final socket = await Socket.connect(
       address.host,
@@ -160,7 +180,13 @@ class LanCarTransport implements LanLink {
       await pipe.close();
       rethrow;
     }
-    return LanCarTransport._(address, pipe, channel, keepalive);
+    return LanCarTransport._(
+      address,
+      pipe,
+      channel,
+      keepalive,
+      receiveTimeout,
+    );
   }
 
   @override
@@ -169,9 +195,12 @@ class LanCarTransport implements LanLink {
   final SocketFramePipe _pipe;
   final SecureChannel _channel;
   final Duration _keepalive;
+  final Duration _receiveTimeout;
   final _messages = StreamController<DeviceToApp>.broadcast();
   late final StreamSubscription<DeviceToApp> _channelMessages;
   late final Timer _timer;
+  late final StreamSubscription<Uint8List> _received;
+  Timer? _receiveTimer;
   DateTime _lastSent = DateTime.now();
   bool _disposed = false;
 
@@ -202,6 +231,19 @@ class LanCarTransport implements LanLink {
     if (!_messages.isClosed) _messages.add(message);
   }
 
+  /// Restarts the wait for the next frame from the device.
+  void _armReceiveTimeout() {
+    _receiveTimer?.cancel();
+    if (_disposed || _pipe.isClosed) return;
+    _receiveTimer = Timer(_receiveTimeout, () {
+      dev.log(
+        'Nothing from $address for ${_receiveTimeout.inSeconds} s, closing',
+        name: 'LanTransport',
+      );
+      unawaited(_pipe.close());
+    });
+  }
+
   void _sendKeepaliveIfIdle() {
     if (_disposed || _pipe.isClosed) return;
     if (DateTime.now().difference(_lastSent) < _keepalive * 0.9) return;
@@ -214,6 +256,8 @@ class LanCarTransport implements LanLink {
     if (_disposed) return;
     _disposed = true;
     _timer.cancel();
+    _receiveTimer?.cancel();
+    unawaited(_received.cancel());
     unawaited(_channelMessages.cancel());
     unawaited(_channel.dispose());
     unawaited(_pipe.close());

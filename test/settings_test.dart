@@ -243,7 +243,7 @@ void main() {
       await _end(tester);
     });
 
-    testWidgets('Wi-Fi keeps the Bluetooth-only sections hidden', (
+    testWidgets('the LAN keeps the Bluetooth-only sections hidden', (
       tester,
     ) async {
       final (transport, _) = await _pump(tester, type: TransportType.lan);
@@ -261,7 +261,7 @@ void main() {
         expect(find.text(text), findsNothing, reason: text);
       }
       expect(find.textContaining('Stand near the vehicle'), findsOneWidget);
-      expect(find.text('Connected over Wi-Fi'), findsOneWidget);
+      expect(find.text('Connected remotely'), findsOneWidget);
       await _end(tester);
     });
   });

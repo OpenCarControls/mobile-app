@@ -96,11 +96,11 @@ Two layers: a pinned translucent header over a full-screen scrolling tile grid. 
 ### Connection pill
 | State | Pill |
 |---|---|
-| Connected over MQTT | `● Remote` (accent dot) |
+| Connected remotely (the LAN, MQTT, later the relay) | `● Remote` (accent dot) |
 | Connected over BLE | `● Bluetooth` (accent dot) |
-| Connected over the LAN | `● Wi-Fi` (accent dot) |
 | Not connected / state is stale | `● Offline · Updated 12 min ago` (neutral dot) |
 
+*   The pill doesn't name the remote transport; the connection log panel does.
 *   While connected there is no update text; it only appears when not connected.
 *   While a command is being sent, the dot becomes a small spinning ring until the response arrives. This is the app-wide "sending" indication; individual tiles pulse as well.
 *   Tapping the pill opens the connection activity popover (see [Connection activity](ui-screens.md#connection-activity)).

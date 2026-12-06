@@ -221,14 +221,17 @@ class _ContentState extends ConsumerState<_Content> {
     final tokens = context.tokens;
     final snapshot = ref.watch(vehicleStateProvider);
     final entries = ref.watch(connectionActivityProvider);
-    final link = ref.watch(transportTypeProvider).link;
+    final transport = ref.watch(transportTypeProvider);
     final live = snapshot.isStateLive;
     final now = DateTime.now();
     final status = live
-        ? switch (link) {
-            LinkKind.remote => 'Connected remotely',
-            LinkKind.wifi => 'Connected over Wi-Fi',
-            LinkKind.bluetooth => 'Connected over Bluetooth',
+        // The log is where the actual transport is named.
+        ? switch (transport) {
+            TransportType.lan => 'Connected over Wi-Fi',
+            TransportType.mqtt => 'Connected remotely',
+            TransportType.ble ||
+            TransportType.stub ||
+            TransportType.http => 'Connected over Bluetooth',
           }
         : 'Offline';
     final detail = _statusDetail(snapshot, entries, now);
