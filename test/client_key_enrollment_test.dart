@@ -32,6 +32,11 @@ class _MemoryStore implements SecretStore {
     writes++;
     values[key] = value;
   }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
 }
 
 /// A device that answers the system commands the enrollment sends.

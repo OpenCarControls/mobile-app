@@ -277,7 +277,6 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
         ..mergeFromMessage(current.system ?? SystemState())
         ..mergeFromMessage(update.systemState);
       current = current.copyWith(system: merged);
-      _rememberMqttClientId(update.systemState);
       _rememberLanAddress(update.systemState);
     }
 
@@ -298,18 +297,6 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
         .read(vehicleSummariesProvider.notifier)
         .update(vehicleKey, _summaryOf(vehicle, current));
     _saveCachedState(current, vehicle, vehicleKey);
-  }
-
-  /// Keeps the MQTT client ID for when the device is out of Bluetooth range.
-  /// Trusted only from the local link: it is what the phone will connect to.
-  void _rememberMqttClientId(SystemState system) {
-    if (!system.hasMqttClientId() || system.mqttClientId.isEmpty) return;
-    if (ref.read(transportTypeProvider) == TransportType.mqtt) return;
-    unawaited(
-      ref
-          .read(pairedVehiclesProvider.notifier)
-          .setMqttClientId(system.mqttClientId),
-    );
   }
 
   /// Keeps the device's LAN address, to find it on the LAN again. Only a

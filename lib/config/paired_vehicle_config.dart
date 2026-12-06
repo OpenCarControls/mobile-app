@@ -13,7 +13,7 @@ String newPairedVehicleId() => const Uuid().v4();
 
 /// How the app communicates with the paired device.
 enum TransportPreference {
-  /// Communicate over BLE when in range, MQTT otherwise.
+  /// Communicate over BLE when in range, else the LAN, else the MQTT relay.
   ble,
 
   /// Communicate over the HTTP debug server (debug builds only).
@@ -45,18 +45,8 @@ class PairedVehicleConfig {
   /// HTTP debug server port. Non-null when [transportPreference] is [TransportPreference.http].
   final int? httpPort;
 
-  // ── Reserved for future MQTT configuration wizard ──────────────────────────
-  // These fields are null until an MQTT setup step is added to the wizard.
-  // When non-null, [carTransportProvider] will use them instead of the
-  // compile-time constants from mqtt_broker_config.g.dart.
-  final String? mqttBrokerHost;
-  final int? mqttBrokerPort;
-  final String? mqttUsername;
-  final String? mqttPassword;
-
-  /// The device's MQTT client ID, which names its topics. Reported by the
-  /// device over BLE; null until it has, and MQTT stays off until then.
-  final String? mqttClientId;
+  // The MQTT broker settings hold secrets, so they are in secure storage
+  // (MqttBrokerStore), not here.
 
   /// The device's secure channel public key (32 bytes), pinned from the first
   /// identity it reported over Bluetooth. Null until then. A device reporting
@@ -87,11 +77,6 @@ class PairedVehicleConfig {
     required this.transportPreference,
     this.httpHost,
     this.httpPort,
-    this.mqttBrokerHost,
-    this.mqttBrokerPort,
-    this.mqttUsername,
-    this.mqttPassword,
-    this.mqttClientId,
     this.devicePublicKey,
     this.deviceKeyId,
     this.enrolledClientKey,
@@ -107,7 +92,6 @@ class PairedVehicleConfig {
     String? id,
     String? name,
     bool clearName = false,
-    String? mqttClientId,
     List<int>? devicePublicKey,
     String? deviceKeyId,
     List<int>? enrolledClientKey,
@@ -123,11 +107,6 @@ class PairedVehicleConfig {
     transportPreference: transportPreference,
     httpHost: httpHost,
     httpPort: httpPort,
-    mqttBrokerHost: mqttBrokerHost,
-    mqttBrokerPort: mqttBrokerPort,
-    mqttUsername: mqttUsername,
-    mqttPassword: mqttPassword,
-    mqttClientId: mqttClientId ?? this.mqttClientId,
     devicePublicKey: devicePublicKey ?? this.devicePublicKey,
     deviceKeyId: deviceKeyId ?? this.deviceKeyId,
     enrolledClientKey: clearEnrolledClientKey
@@ -165,11 +144,6 @@ class PairedVehicleConfig {
     'transportPreference': transportPreference.name,
     if (httpHost != null) 'httpHost': httpHost,
     if (httpPort != null) 'httpPort': httpPort,
-    if (mqttBrokerHost != null) 'mqttBrokerHost': mqttBrokerHost,
-    if (mqttBrokerPort != null) 'mqttBrokerPort': mqttBrokerPort,
-    if (mqttUsername != null) 'mqttUsername': mqttUsername,
-    if (mqttPassword != null) 'mqttPassword': mqttPassword,
-    if (mqttClientId != null) 'mqttClientId': mqttClientId,
     if (devicePublicKey != null)
       'devicePublicKey': base64Encode(devicePublicKey!),
     if (deviceKeyId != null) 'deviceKeyId': deviceKeyId,
@@ -190,11 +164,6 @@ class PairedVehicleConfig {
         ),
         httpHost: j['httpHost'] as String?,
         httpPort: j['httpPort'] as int?,
-        mqttBrokerHost: j['mqttBrokerHost'] as String?,
-        mqttBrokerPort: j['mqttBrokerPort'] as int?,
-        mqttUsername: j['mqttUsername'] as String?,
-        mqttPassword: j['mqttPassword'] as String?,
-        mqttClientId: j['mqttClientId'] as String?,
         devicePublicKey: _bytes(j['devicePublicKey']),
         deviceKeyId: j['deviceKeyId'] as String?,
         enrolledClientKey: _bytes(j['enrolledClientKey']),

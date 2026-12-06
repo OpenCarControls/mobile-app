@@ -5,11 +5,13 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/can_access_provider.dart';
+import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/help_screen.dart';
+import 'package:open_car_app/screens/mqtt_broker_screen.dart';
 import 'package:open_car_app/screens/phone_validation_screen.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
@@ -18,8 +20,8 @@ import 'package:open_car_app/widgets/can_read_write_approval_dialog.dart';
 /// The one banner slot at the top of the tile area. Only the most important
 /// banner shows: a wrong vehicle platform, then a changed device identity,
 /// then a lost Bluetooth bond, then
-/// control that isn't approved, then a phone that isn't validated. See
-/// "Banners" in `docs/ui.md`.
+/// control that isn't approved, then a phone that isn't validated, then a
+/// remote connection that fails. See "Banners" in `docs/ui.md`.
 class DashboardBannerSlot extends ConsumerWidget {
   const DashboardBannerSlot({super.key});
 
@@ -33,6 +35,7 @@ class DashboardBannerSlot extends ConsumerWidget {
     // Only known over Bluetooth: null otherwise.
     final access = ref.watch(canAccessStateProvider);
     final trust = ref.watch(phoneAccessStateProvider.select((a) => a?.trust));
+    final relay = ref.watch(mqttRelayStatusProvider);
 
     final Widget? banner;
     if (mismatchedId != null) {
@@ -119,6 +122,18 @@ class DashboardBannerSlot extends ConsumerWidget {
           (
             label: 'Validate',
             onPressed: () => PhoneValidationScreen.open(context),
+          ),
+        ],
+      );
+    } else if (relay != null && relay.isProblem) {
+      banner = DashboardBanner(
+        icon: Symbols.cloud_off,
+        title: "Can't reach the car remotely",
+        text: relay.message,
+        actions: [
+          (
+            label: 'Broker settings',
+            onPressed: () => MqttBrokerScreen.open(context),
           ),
         ],
       );

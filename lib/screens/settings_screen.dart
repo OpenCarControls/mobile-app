@@ -14,6 +14,7 @@ import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
@@ -24,6 +25,7 @@ import 'package:open_car_app/screens/dashboard/dashboard_header.dart'
 import 'package:open_car_app/screens/dashboard/dashboard_screen.dart'
     show dashboardTierProvider;
 import 'package:open_car_app/screens/help_screen.dart';
+import 'package:open_car_app/screens/mqtt_broker_screen.dart';
 import 'package:open_car_app/screens/paired_phones_screen.dart';
 import 'package:open_car_app/screens/theme_gallery_screen.dart';
 import 'package:open_car_app/screens/vehicles_screen.dart';
@@ -174,6 +176,7 @@ class SettingsScreen extends ConsumerWidget {
     final manualLanAddress = ref.watch(
       pairedVehicleProvider.select((v) => v?.manualLanAddress),
     );
+    final broker = ref.watch(effectiveMqttBrokerSettingsProvider);
     return SettingsCard(
       children: [
         if (bluetooth)
@@ -191,6 +194,13 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: 'Where to find the device on your network',
           value: manualLanAddress ?? 'Automatic',
           onTap: () => _editLanAddress(context, ref),
+        ),
+        SettingsRow(
+          title: 'MQTT broker',
+          subtitle: 'Reaches the car from anywhere',
+          value: broker?.address?.host ?? 'Not set',
+          opensScreen: true,
+          onTap: () => MqttBrokerScreen.open(context),
         ),
         SettingsRow(
           title: 'Vehicles',

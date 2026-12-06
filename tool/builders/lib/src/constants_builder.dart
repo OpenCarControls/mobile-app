@@ -39,7 +39,6 @@ class ConstantsBuilder implements Builder {
     final platformId = _parseHexUint32(platformIdHex, 'platform_id');
     final canBusCount = _int(meta['can_bus_count'], 'can_bus_count');
 
-    final mqtt = _map(transport['mqtt'], 'mqtt');
     final ble = _map(transport['ble'], 'ble');
     final bleService = _map(ble['service'], 'ble.service');
     final bleCharacteristics = _map(
@@ -61,15 +60,6 @@ class ConstantsBuilder implements Builder {
     );
     final blePayload = _map(ble['payload'], 'ble.payload');
     final bleFragmentation = _map(ble['fragmentation'], 'ble.fragmentation');
-
-    final mqttCommandTemplate = _string(
-      mqtt['command_topic_template'],
-      'mqtt.command_topic_template',
-    );
-    final mqttDataTemplate = _string(
-      mqtt['data_topic_template'],
-      'mqtt.data_topic_template',
-    );
 
     final bleServiceName = _string(bleService['name'], 'ble.service.name');
     final bleServiceUuid = _string(bleService['uuid'], 'ble.service.uuid');
@@ -147,13 +137,6 @@ class ConstantsBuilder implements Builder {
         'const int kPlatformId = 0x${platformId.toRadixString(16).padLeft(8, '0').toUpperCase()};',
       )
       ..writeln('const int kCanBusCount = $canBusCount;')
-      ..writeln()
-      ..writeln(
-        'const String kMqttCommandTopicTemplate = ${jsonEncode(mqttCommandTemplate)};',
-      )
-      ..writeln(
-        'const String kMqttDataTopicTemplate = ${jsonEncode(mqttDataTemplate)};',
-      )
       ..writeln()
       ..writeln('const String kBleServiceName = ${jsonEncode(bleServiceName)};')
       ..writeln('const String kBleServiceUuid = ${jsonEncode(bleServiceUuid)};')

@@ -43,6 +43,11 @@ class _MemoryStore implements SecretStore {
   Future<void> write(String key, String value) async {
     values[key] = value;
   }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
 }
 
 class _FakeLink implements LanLink {

@@ -3,6 +3,7 @@ import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
 import 'package:open_car_app/secure/device_identity.dart';
 
@@ -91,17 +92,6 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
         name: trimmed.isEmpty ? null : trimmed,
         clearName: trimmed.isEmpty,
       ),
-    );
-  }
-
-  /// Remembers the MQTT client ID the current vehicle's device reported. The
-  /// device repeats it, so this does nothing unless it changed.
-  Future<void> setMqttClientId(String clientId) async {
-    final current = state.current;
-    if (current == null || current.mqttClientId == clientId) return;
-    await _update(
-      current.id,
-      (vehicle) => vehicle.copyWith(mqttClientId: clientId),
     );
   }
 
@@ -217,6 +207,11 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
       ref.read(savedLayoutsProvider.notifier).forget(target),
       ref.read(unsupportedCommandsProvider.notifier).forget(target),
       ref.read(vehicleSummariesProvider.notifier).forget(target),
+      // Secure storage can fail (or be missing, in tests): unpairing goes on.
+      ref
+          .read(mqttBrokerStoreProvider)
+          .delete(target)
+          .catchError((Object _) {}),
     ]);
   }
 }
