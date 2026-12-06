@@ -9,7 +9,6 @@ import 'package:share_plus/share_plus.dart';
 
 import 'package:open_car_app/formatting/units.dart';
 import 'package:open_car_app/models/connection_activity.dart';
-import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
