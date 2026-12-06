@@ -152,10 +152,7 @@ void main() {
       final plain = MqttBrokerAddress.tryParse('mqtt://broker.lan')!;
       expect((plain.host, plain.port, plain.tls), ('broker.lan', 1883, false));
       final tls = MqttBrokerAddress.tryParse('mqtts://broker.example.org')!;
-      expect(
-        (tls.host, tls.port, tls.tls),
-        ('broker.example.org', 8883, true),
-      );
+      expect((tls.host, tls.port, tls.tls), ('broker.example.org', 8883, true));
     });
 
     test('takes a port, and a bare host is plain MQTT', () {

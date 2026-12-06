@@ -287,9 +287,7 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
               'The device and this phone only use topics under '
               'opencar/<device key ID>/. The device connects with its key ID '
               'as client ID, this phone with its key ID and a random suffix.',
-              style: textTheme.bodySmall?.copyWith(
-                color: tokens.textSecondary,
-              ),
+              style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
             ),
           ),
         ],

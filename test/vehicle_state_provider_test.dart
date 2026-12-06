@@ -21,15 +21,13 @@ import 'package:open_car_app/providers/vehicle_summary_provider.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 
 class _FakeTransport implements CarTransport {
-  _FakeTransport([this.transportType = TransportType.stub]);
-
   final _controller = StreamController<DeviceToApp>.broadcast();
   final sent = <AppToDevice>[];
 
   void emit(DeviceToApp msg) => _controller.add(msg);
 
   @override
-  final TransportType transportType;
+  TransportType get transportType => TransportType.stub;
 
   @override
   Stream<DeviceToApp> get messages => _controller.stream;

@@ -84,10 +84,7 @@ final mqttRelayStatusProvider = Provider<MqttRelayStatus?>((ref) {
 });
 
 /// This phone's client key ID, which names its relay topics.
-final clientKeyIdProvider = FutureProvider<String>(
-  (ref) async {
-    final key = await ref.watch(clientKeyStoreProvider).load();
-    return deviceKeyIdOf(key.publicKey);
-  },
-  retry: (_, _) => null,
-);
+final clientKeyIdProvider = FutureProvider<String>((ref) async {
+  final key = await ref.watch(clientKeyStoreProvider).load();
+  return deviceKeyIdOf(key.publicKey);
+}, retry: (_, _) => null);

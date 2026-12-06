@@ -7,7 +7,6 @@ import 'dart:async';
 import 'dart:developer' as dev;
 import 'dart:io' show TlsException;
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
