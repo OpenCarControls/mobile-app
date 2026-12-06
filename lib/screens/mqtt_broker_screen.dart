@@ -42,11 +42,7 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
   bool _saving = false;
   String? _error;
 
-  List<TextEditingController> get _controllers => [
-    _host,
-    _username,
-    _password,
-  ];
+  List<TextEditingController> get _controllers => [_host, _username, _password];
 
   @override
   void initState() {
