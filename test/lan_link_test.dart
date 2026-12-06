@@ -72,8 +72,7 @@ class _FakeLink implements LanLink {
 }
 
 class _FakeAccess extends LanAccess {
-  _FakeAccess({this.found = const [], Set<LanAddress>? reachable})
-    : reachable = reachable ?? {};
+  _FakeAccess({this.found = const [], this.reachable = const {}});
 
   /// What mDNS finds.
   final List<LanAddress> found;
@@ -96,6 +95,7 @@ class _FakeAccess extends LanAccess {
     _onResume.add(onResume);
     return () => _onResume.remove(onResume);
   }
+
   final links = <_FakeLink>[];
   PinnedDeviceIdentity? device;
 
@@ -300,13 +300,14 @@ void main() {
     });
 
     test('searches right away when the app resumes', () async {
-      final access = _FakeAccess(found: [fromMdns]);
+      final reachable = <LanAddress>{};
+      final access = _FakeAccess(found: [fromMdns], reachable: reachable);
       final container = _container(access);
       await _settle();
       expect(access.attempts, [fromMdns]);
 
       // The phone is back on the car's network before the next retry.
-      access.reachable.add(fromMdns);
+      reachable.add(fromMdns);
       access.resume();
       await _settle();
       expect(access.attempts, [fromMdns, fromMdns]);

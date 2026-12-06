@@ -31,8 +31,10 @@ class LanAccess {
 
   /// Calls [onResume] each time the app comes back to the foreground, until
   /// the returned function is called.
-  void Function() watchResume(void Function() onResume) =>
-      AppLifecycleListener(onResume: onResume).dispose;
+  void Function() watchResume(void Function() onResume) {
+    final listener = AppLifecycleListener(onResume: onResume);
+    return listener.dispose;
+  }
 
   /// Connects to [address] and handshakes with [device].
   Future<LanLink> connect(

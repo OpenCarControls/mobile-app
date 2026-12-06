@@ -180,13 +180,7 @@ class LanCarTransport implements LanLink {
       await pipe.close();
       rethrow;
     }
-    return LanCarTransport._(
-      address,
-      pipe,
-      channel,
-      keepalive,
-      receiveTimeout,
-    );
+    return LanCarTransport._(address, pipe, channel, keepalive, receiveTimeout);
   }
 
   @override
