@@ -328,6 +328,22 @@ void main() {
       expect(broker.clients.single.closed, isTrue);
     });
 
+    test('keeps saying why it fails while it retries', () async {
+      broker.failWith = MqttRelayConnectFailure.refused;
+      final relay = transport();
+      await _until(() => relay.status.value == MqttRelayStatus.brokerRefused);
+      final seen = <MqttRelayStatus>[];
+      relay.status.addListener(() => seen.add(relay.status.value));
+
+      await _until(() => broker.clients.length >= 2);
+      await pumpEventQueue();
+      expect(seen, isEmpty);
+
+      broker.failWith = null;
+      await _until(() => relay.status.value == MqttRelayStatus.connected);
+      expect(seen.first, MqttRelayStatus.waitingForDevice);
+    });
+
     test('stops on certificates that do not parse', () async {
       broker.failWith = MqttRelayConnectFailure.settings;
       final relay = transport();

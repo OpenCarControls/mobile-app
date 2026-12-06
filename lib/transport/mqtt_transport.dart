@@ -161,6 +161,10 @@ class Mqtt5RelayClient implements MqttRelayClient {
   StreamSubscription<List<MqttReceivedMessage<MqttMessage>>>? _updates;
   bool _connected = false;
 
+  /// How long to wait for the broker. Without it a wrong address is only
+  /// given up after the system's TCP timeout, which takes minutes.
+  static const connectTimeout = Duration(seconds: 15);
+
   static const _refusals = {
     MqttConnectReasonCode.badUsernameOrPassword,
     MqttConnectReasonCode.notAuthorized,
@@ -209,9 +213,17 @@ class Mqtt5RelayClient implements MqttRelayClient {
         .startClean();
 
     try {
-      await client.connect(
+      final connecting = client.connect(
         _settings.username.isEmpty ? null : _settings.username,
         _settings.password.isEmpty ? null : _settings.password,
+      );
+      await connecting.timeout(
+        connectTimeout,
+        onTimeout: () {
+          // It can't be cancelled: drop the connection if it still succeeds.
+          connecting.then((_) => client.disconnect()).ignore();
+          throw TimeoutException('No answer from the broker', connectTimeout);
+        },
       );
     } on TlsException catch (e) {
       // Also a failed TLS handshake (HandshakeException).
@@ -462,7 +474,8 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
 
     var attempt = 0;
     while (!_disposed) {
-      _setStatus(MqttRelayStatus.connecting);
+      // A retry keeps showing why the last attempt failed, until one succeeds.
+      if (!_status.value.isProblem) _setStatus(MqttRelayStatus.connecting);
       final client = _clientFactory(
         settings,
         mqttAppClientId(clientKeyId, _random),
