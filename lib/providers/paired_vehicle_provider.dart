@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/providers/command_availability_provider.dart';
@@ -202,16 +204,19 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
             : state.currentId,
       ),
     );
+    // Not waited for: secure storage answers through a platform channel, which
+    // may never answer (in tests), and a failure must not stop the unpairing.
+    unawaited(
+      ref
+          .read(mqttBrokerStoreProvider)
+          .delete(target)
+          .catchError((Object _) {}),
+    );
     await Future.wait([
       ref.read(connectionActivityLogsProvider.notifier).forget(target),
       ref.read(savedLayoutsProvider.notifier).forget(target),
       ref.read(unsupportedCommandsProvider.notifier).forget(target),
       ref.read(vehicleSummariesProvider.notifier).forget(target),
-      // Secure storage can fail (or be missing, in tests): unpairing goes on.
-      ref
-          .read(mqttBrokerStoreProvider)
-          .delete(target)
-          .catchError((Object _) {}),
     ]);
   }
 }
