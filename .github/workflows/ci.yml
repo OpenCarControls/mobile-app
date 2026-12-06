@@ -45,7 +45,7 @@ jobs:
         run: dart run build_runner build
 
       - name: Verify formatting
-        run: find lib test -name "*.dart" ! -name "*.g.dart" ! -path "*/generated/*" | xargs dart format && git diff --exit-code
+        run: find lib test -name "*.dart" ! -name "*.g.dart" ! -path "*/generated/*" | xargs dart format --output=none --set-exit-if-changed
 
       - name: Analyze
         run: flutter analyze --fatal-infos
