@@ -73,12 +73,17 @@ final carTransportProvider = Provider<CarTransport>((ref) {
     return transport;
   }
 
-  final ble = ref.watch(bleConnectionProvider);
+  // Only a ready link matters here: watching every Bluetooth state would
+  // rebuild, and so reconnect the relay, each time a connect attempt starts
+  // or fails while the car is out of reach.
+  final ble = ref.watch(
+    bleConnectionProvider.select((s) => s is BleReady ? s : null),
+  );
   // Keeps the LAN link listened to while Bluetooth is up, so that it lets go
   // of its link as soon as Bluetooth is ready rather than on its next read.
   ref.listen(lanLinkProvider, (_, _) {});
 
-  if (ble is BleReady) {
+  if (ble != null) {
     final transport = BleCarTransport(
       ble: ref.read(bleProvider),
       deviceId: ble.deviceId,
