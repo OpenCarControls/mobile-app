@@ -60,7 +60,10 @@ List<LanDiscoverySource> lanDiscoverySources({
   required LanDiscoverySource mdns,
   required LanDiscoverySource udpProbe,
 }) {
-  if (manual != null) return [KnownAddresses([manual])];
+  if (manual != null) {
+    final only = KnownAddresses([manual]);
+    return [only];
+  }
   final last = lastKnown == null ? null : KnownAddresses([lastKnown]);
   final sources = <LanDiscoverySource>[];
   for (final step in kLanDiscoveryOrder) {
