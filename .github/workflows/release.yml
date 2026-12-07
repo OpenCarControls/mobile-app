@@ -53,6 +53,24 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get --enforce-lockfile
 
+      # Reuse what CI's APK job cached on main; restore only, so a release never
+      # saves a cache CI didn't build.
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Restore the native build hook outputs
+        uses: actions/cache/restore@v6
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-android-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: hooks-android-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+
       - name: Generate code
         run: dart run build_runner build
 
