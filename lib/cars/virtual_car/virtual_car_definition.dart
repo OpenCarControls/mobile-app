@@ -37,12 +37,6 @@ class VirtualCarDefinition implements VehicleDefinition {
   VehicleSkin get skin => virtualCarSkin;
 
   @override
-  String get mqttCommandTopicTemplate => kMqttCommandTopicTemplate;
-
-  @override
-  String get mqttDataTopicTemplate => kMqttDataTopicTemplate;
-
-  @override
   String get bleServiceUuid => kBleServiceUuid;
 
   @override

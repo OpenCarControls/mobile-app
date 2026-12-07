@@ -12,7 +12,6 @@ import 'package:open_car_app/generated/opencar/cars/egmp/v1/egmp.pb.dart'
     as egmp_pb;
 import 'package:open_car_app/generated/opencar/cars/virtual_car/v1/virtual_car.pb.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
-import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
@@ -20,18 +19,15 @@ import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
 import 'package:open_car_app/transport/car_transport.dart';
-import 'package:open_car_app/transport/mqtt_transport.dart';
 
 class _FakeTransport implements CarTransport {
-  _FakeTransport([this.transportType = TransportType.stub]);
-
   final _controller = StreamController<DeviceToApp>.broadcast();
   final sent = <AppToDevice>[];
 
   void emit(DeviceToApp msg) => _controller.add(msg);
 
   @override
-  final TransportType transportType;
+  TransportType get transportType => TransportType.stub;
 
   @override
   Stream<DeviceToApp> get messages => _controller.stream;
@@ -58,11 +54,6 @@ DeviceToApp _stateUpdate({required int platformId, required int odometer}) =>
         ),
       ),
     );
-
-DeviceToApp _mqttClientIdUpdate({required int platformId}) => DeviceToApp(
-  platformId: platformId,
-  stateUpdate: StateUpdate(systemState: SystemState(mqttClientId: 'dev-car')),
-);
 
 void main() {
   late _FakeTransport transport;
@@ -150,46 +141,6 @@ void main() {
         ),
       ),
     );
-  });
-
-  group('the device\'s MQTT client ID', () {
-    test('is remembered from the local link and stored', () async {
-      transport.emit(_mqttClientIdUpdate(platformId: virtual_car.kPlatformId));
-      await pumpEventQueue();
-
-      expect(container.read(pairedVehicleProvider)?.mqttClientId, 'dev-car');
-      expect((await PairedVehicles.load()).current?.mqttClientId, 'dev-car');
-    });
-
-    test('is ignored from a device on another platform', () async {
-      transport.emit(
-        _mqttClientIdUpdate(platformId: virtual_car.kPlatformId + 1),
-      );
-      await pumpEventQueue();
-
-      expect(container.read(pairedVehicleProvider)?.mqttClientId, isNull);
-    });
-
-    test('is ignored over MQTT', () async {
-      final mqtt = _FakeTransport(TransportType.mqtt);
-      final c = ProviderContainer(
-        overrides: [
-          bleSourceDeviceIdProvider.overrideWithValue(const [1, 2, 3]),
-          initialPairedVehiclesProvider.overrideWithValue(
-            PairedVehicles.of(_config(virtual_car.kPlatformName)),
-          ),
-          carTransportProvider.overrideWithValue(mqtt),
-        ],
-      );
-      addTearDown(c.dispose);
-      addTearDown(mqtt.dispose);
-      c.listen(vehicleStateProvider, (_, _) {});
-
-      mqtt.emit(_mqttClientIdUpdate(platformId: virtual_car.kPlatformId));
-      await pumpEventQueue();
-
-      expect(c.read(pairedVehicleProvider)?.mqttClientId, isNull);
-    });
   });
 
   group('with two vehicles of the same platform', () {
@@ -315,13 +266,6 @@ void main() {
     final summary = (await loadVehicleSummaries())[egmp.kPlatformName];
     expect(summary?.levelPercent, 64);
     expect(summary?.rangeKm, 310);
-  });
-
-  test('MQTT topics name the device', () {
-    expect(
-      mqttDeviceTopic('opencar/{client_id}/cmd', 'dev-car'),
-      'opencar/dev-car/cmd',
-    );
   });
 
   test('selectedVehicleProvider is null for an unknown vehicle id', () {

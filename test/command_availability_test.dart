@@ -421,7 +421,8 @@ void main() {
         await tester.pump();
         expect(container.read(commandAvailabilityProvider), isNotNull);
 
-        await tester.pump(kStateLivenessTimeout - const Duration(seconds: 1));
+        final timeout = stateLivenessTimeout(type);
+        await tester.pump(timeout - const Duration(seconds: 1));
         expect(container.read(commandAvailabilityProvider), isNotNull);
         expect(
           container.read(commandUiStateProvider(egmp.kDoorLockCommand)),
@@ -435,9 +436,18 @@ void main() {
           CommandUiState.disabled,
         );
         // Let vehicleStateProvider's own liveness timer run out.
-        await tester.pump(const Duration(seconds: 31));
+        await tester.pump(timeout);
       });
     }
+
+    test('lasts longer than the relay takes to repeat it', () {
+      expect(
+        stateLivenessTimeout(TransportType.mqtt),
+        const Duration(seconds: 90),
+      );
+      expect(stateLivenessTimeout(TransportType.ble), kStateLivenessTimeout);
+      expect(stateLivenessTimeout(TransportType.lan), kStateLivenessTimeout);
+    });
 
     testWidgets('each report keeps it alive', (tester) async {
       final transport = _FakeTransport(TransportType.ble);

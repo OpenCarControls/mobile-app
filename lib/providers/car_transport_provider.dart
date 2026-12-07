@@ -8,9 +8,12 @@ import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/lan_link_provider.dart';
+import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
+import 'package:open_car_app/providers/secure_channel_provider.dart';
+import 'package:open_car_app/secure/device_identity.dart';
 import 'package:open_car_app/transport/ble_transport.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/transport/http_transport.dart';
@@ -19,8 +22,9 @@ import 'package:open_car_app/transport/mqtt_transport.dart';
 
 /// Returned by [carTransportProvider] when there is no link to build: during
 /// the brief window between unpairing and provider disposal, so that dependent
-/// providers don't crash, and out of Bluetooth and LAN reach until the device
-/// has reported its MQTT client ID.
+/// providers don't crash, and out of Bluetooth and LAN reach when the relay
+/// can't be used (no broker set, or remote access not set up over Bluetooth
+/// yet).
 class _NullCarTransport implements CarTransport {
   const _NullCarTransport();
   @override
@@ -38,7 +42,7 @@ final carTransportProvider = Provider<CarTransport>((ref) {
   if (vehicle == null) return const _NullCarTransport();
   // Only what the link depends on: a new link for each vehicle, but the links
   // must survive any other change to the pairing, like a rename or learning
-  // the MQTT client ID while connected. Rebuilding disposes the previous
+  // the LAN address while connected. Rebuilding disposes the previous
   // vehicle's transport before this builds the next one.
   final (_, preference, httpHost, httpPort) = ref.watch(
     pairedVehicleProvider.select(
@@ -69,12 +73,17 @@ final carTransportProvider = Provider<CarTransport>((ref) {
     return transport;
   }
 
-  final ble = ref.watch(bleConnectionProvider);
+  // Only a ready link matters here: watching every Bluetooth state would
+  // rebuild, and so reconnect the relay, each time a connect attempt starts
+  // or fails while the car is out of reach.
+  final ble = ref.watch(
+    bleConnectionProvider.select((s) => s is BleReady ? s : null),
+  );
   // Keeps the LAN link listened to while Bluetooth is up, so that it lets go
   // of its link as soon as Bluetooth is ready rather than on its next read.
   ref.listen(lanLinkProvider, (_, _) {});
 
-  if (ble is BleReady) {
+  if (ble != null) {
     final transport = BleCarTransport(
       ble: ref.read(bleProvider),
       deviceId: ble.deviceId,
@@ -99,29 +108,35 @@ final carTransportProvider = Provider<CarTransport>((ref) {
     return lan;
   }
 
-  // Fall back to MQTT. Use persisted broker config if available (reserved for
-  // the future MQTT setup wizard step); otherwise use compile-time defaults.
-  final mqttClientId = ref.watch(
-    pairedVehicleProvider.select((c) => c?.mqttClientId),
+  // Else the MQTT relay, through the broker the user set. It runs the
+  // secure channel, so it needs the pinned device identity and this phone's
+  // key enrolled with the device (both over Bluetooth).
+  final settings = ref.watch(effectiveMqttBrokerSettingsProvider);
+  final (keyId, enrolled) = ref.watch(
+    pairedVehicleProvider.select(
+      (c) => (c?.deviceKeyId, c?.enrolledClientKey != null),
+    ),
   );
-  if (mqttClientId == null) {
+  final publicKey = ref.read(pairedVehicleProvider)?.devicePublicKey;
+  if (settings == null || settings.problem != null) {
+    dev.log('No MQTT relay: no broker set', name: 'TransportProvider');
+    return const _NullCarTransport();
+  }
+  if (keyId == null || publicKey == null || !enrolled) {
     dev.log(
-      'No MQTT: the device has not reported its client ID',
+      'No MQTT relay: remote access not set up over Bluetooth yet',
       name: 'TransportProvider',
     );
     return const _NullCarTransport();
   }
   final transport = MqttCarTransport(
-    commandTopicTemplate: vehicle.mqttCommandTopicTemplate,
-    dataTopicTemplate: vehicle.mqttDataTopicTemplate,
-    deviceClientId: mqttClientId,
-    connectionClientId: String.fromCharCodes(
-      ref.read(bleSourceDeviceIdProvider),
-    ),
+    settings: settings,
+    clientKey: ref.read(clientKeyStoreProvider).load(),
+    device: PinnedDeviceIdentity(publicKey: publicKey, keyId: keyId),
     platformId: vehicle.platformId,
     sourceDeviceId: ref.read(bleSourceDeviceIdProvider),
   );
-  dev.log('Using MQTT transport', name: 'TransportProvider');
+  dev.log('Using the MQTT relay', name: 'TransportProvider');
   ref.onDispose(transport.dispose);
   return transport;
 });

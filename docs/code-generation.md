@@ -19,15 +19,18 @@ It does not need to run on every build, only when its inputs change. Unlike Rust
 | `contracts/opencar/cars/*/v1/meta.toml` + `transport.toml` | `lib/cars/<vehicle>/constants.g.dart` | `ConstantsBuilder` |
 | `contracts/opencar/core/v1/transport.toml` (`[secure_channel]`) | `lib/secure/secure_channel_constants.g.dart` | `SecureChannelConstantsBuilder` |
 | `contracts/opencar/core/v1/transport.toml` (`[lan]`) | `lib/transport/lan_constants.g.dart` | `LanConstantsBuilder` |
+| `contracts/opencar/core/v1/transport.toml` (`[mqtt]`) | `lib/transport/mqtt_relay_constants.g.dart` | `MqttRelayConstantsBuilder` |
 | `config.toml.example` (+ optional `config.toml`, and the `certs/` files it names) | `lib/config/mqtt_broker_config.g.dart` | `MqttConfigBuilder` |
 
-**`constants.g.dart`** exposes: `kPlatformId` (CRC32), `kPlatformName`, `kCanBusCount`, BLE UUIDs, MQTT topic templates, `kBlePairingWindowSeconds`, `kBleScanTimeoutSeconds`, and the BLE size and chunking constants (`kBleAttMtu`, `kBleMaxChunkBytes`, `kBleMaxMessageBytes`, `kBleChunk*`, `kBleCrcBytes`, `kBleMaxChunks`, `kBleMinAttMtu`, `kBleReassemblyTimeoutMs`). Never copy-paste TOML values — always import from the generated file.
+**`constants.g.dart`** exposes: `kPlatformId` (CRC32), `kPlatformName`, `kCanBusCount`, BLE UUIDs, `kBlePairingWindowSeconds`, `kBleScanTimeoutSeconds`, and the BLE size and chunking constants (`kBleAttMtu`, `kBleMaxChunkBytes`, `kBleMaxMessageBytes`, `kBleChunk*`, `kBleCrcBytes`, `kBleMaxChunks`, `kBleMinAttMtu`, `kBleReassemblyTimeoutMs`). Never copy-paste TOML values — always import from the generated file.
 
 **`secure_channel_constants.g.dart`** exposes the [secure channel](architecture.md#secure-channel-keys) constants, which don't depend on the vehicle: `kSecureChannelProtocol`, `kSecureChannelPrologueLabel`, the frame types (`kSecureFrameType*`) and the sizes, limits and timeouts (`kSecureChannel*`).
 
 **`lan_constants.g.dart`** exposes [LAN direct](architecture.md#lan-direct)'s constants: `kLanTcpPort`, `kLanConnectTimeoutMs`, `kLanKeepaliveSeconds`, the mDNS service and TXT keys (`kLanMdns*`), the UDP probe's port, magics, sizes and timing (`kLanUdpDiscoveryPort`, `kLanProbe*`, `kLanReply*`), and `kLanDiscoveryOrder`.
 
-**`mqtt_broker_config.g.dart`** exposes: `kMqttBrokerHost/Port`, `kMqttUsername/Password` (empty with mTLS), `kMqttCaCertPem`, `kMqttClientCertPem`, `kMqttClientKeyPem` (the PEM files of `[broker]`, empty when unused; see [MQTT over TLS](mqtt-tls.md)), `kMqttClientId`, `kDebugServerHost/Port`, `kDebugServerPollingIntervalMs`.
+**`mqtt_relay_constants.g.dart`** exposes the [MQTT relay](mqtt-relay.md)'s constants: the topic and client ID templates (`kMqttRelayDeviceTopicTemplate`, `kMqttRelayClientTopicTemplate`, `kMqttRelayAppClientIdTemplate`, `kMqttRelayAppClientIdRandomBytes`), `kMqttRelayQos`, `kMqttRelayRetain`, `kMqttRelayHeartbeatSeconds` and `kMqttRelayReceiveTimeoutMs`.
+
+**`mqtt_broker_config.g.dart`** exposes: `kMqttBrokerHost/Port`, `kMqttUsername/Password` (empty with mTLS), `kMqttCaCertPem`, `kMqttClientCertPem`, `kMqttClientKeyPem` (the PEM files of `[broker]`, empty when unused), `kDebugServerHost/Port`, `kDebugServerPollingIntervalMs`. The broker is only a debug default (see [MQTT relay](mqtt-relay.md)): release builds use the broker the user sets per vehicle.
 
 ## Local config
 For local development: `cp config.toml.example config.toml`, then fill in credentials. `config.toml` is gitignored and must never be committed; `config.toml.example` holds the committed CI defaults.

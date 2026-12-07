@@ -3,6 +3,7 @@ import 'package:build/build.dart';
 import 'src/constants_builder.dart';
 import 'src/lan_constants_builder.dart';
 import 'src/mqtt_config_builder.dart';
+import 'src/mqtt_relay_constants_builder.dart';
 import 'src/proto_builder.dart';
 import 'src/secure_channel_constants_builder.dart';
 
@@ -11,6 +12,9 @@ Builder constantsBuilder(BuilderOptions options) => ConstantsBuilder();
 Builder lanConstantsBuilder(BuilderOptions options) => LanConstantsBuilder();
 
 Builder mqttConfigBuilder(BuilderOptions options) => MqttConfigBuilder();
+
+Builder mqttRelayConstantsBuilder(BuilderOptions options) =>
+    MqttRelayConstantsBuilder();
 
 Builder protoBuilder(BuilderOptions options) => ProtoBuilder();
 

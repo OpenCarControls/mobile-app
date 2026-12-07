@@ -496,7 +496,7 @@ void main() {
     });
   });
 
-  testWidgets('learning the MQTT client ID keeps the link', (tester) async {
+  testWidgets('learning the LAN address keeps the link', (tester) async {
     final ble = _FakeBle(hasCarService: true);
     final container = _container(ble);
     container.listen(bleConnectionProvider, (_, _) {});
@@ -506,7 +506,7 @@ void main() {
     await tester.runAsync(
       () => container
           .read(pairedVehiclesProvider.notifier)
-          .setMqttClientId('dev-car'),
+          .setLanAddress('192.168.1.20:4734'),
     );
     await tester.pump(const Duration(seconds: 1));
 
@@ -516,7 +516,7 @@ void main() {
     container.dispose();
   });
 
-  testWidgets('no MQTT until the device has reported its client ID', (
+  testWidgets('no relay until remote access is set up over Bluetooth', (
     tester,
   ) async {
     final ble = _FakeBle(refuseAfter: const Duration(seconds: 1));

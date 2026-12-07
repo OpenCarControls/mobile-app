@@ -61,9 +61,6 @@ abstract class VehicleDefinition {
   /// Made-up states for the debug gallery, named for what they show.
   List<({String name, VehicleSnapshot snapshot})> get sampleSnapshots;
 
-  String get mqttCommandTopicTemplate;
-  String get mqttDataTopicTemplate;
-
   String get bleServiceUuid;
   String get bleAppToDeviceCharacteristicUuid;
   String get bleDeviceToAppCharacteristicUuid;

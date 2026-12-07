@@ -19,7 +19,7 @@ void main() {
       vehicleId: 'virtual_car',
       bleRemoteId: '00:11:22:33:44:55',
       transportPreference: TransportPreference.ble,
-      mqttClientId: 'dev-car',
+      lanAddress: '192.168.1.20:4734',
     );
     const second = PairedVehicleConfig(
       id: 'b',
@@ -39,7 +39,7 @@ void main() {
     expect(loaded.vehicles.map((v) => v.id), ['a', 'b']);
     expect(loaded.current?.id, 'b');
     expect(loaded.vehicles.first.name, 'Mine');
-    expect(loaded.vehicles.first.mqttClientId, 'dev-car');
+    expect(loaded.vehicles.first.lanAddress, '192.168.1.20:4734');
     expect(loaded.vehicles.first.bleRemoteId, first.bleRemoteId);
     expect(loaded.vehicles.last.name, isNull);
     expect(loaded.vehicles.last.transportPreference, TransportPreference.http);
@@ -95,7 +95,6 @@ void main() {
       expect(vehicle.storageKey, 'virtual_car');
       expect(vehicle.name, isNull);
       expect(vehicle.bleRemoteId, '00:11:22:33:44:55');
-      expect(vehicle.mqttClientId, 'dev-car');
     });
 
     test('happens once and removes the old entry', () async {

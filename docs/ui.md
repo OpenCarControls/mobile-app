@@ -204,6 +204,7 @@ The screenshot predates the single controls tile and the sheet.
     | The device no longer knows this phone | Repeated early drops (`bleBondLostProvider`) | Help, or unpair and pair again |
     | Control isn't approved | The car is identified but the CAN read-write approval is missing or for another car (`canAccessNeedsApproval`) | Review: the approval dialog |
     | Validate this phone | This phone is bonded but not validated in this car ([phone validation](ui-screens.md#phone-validation)) | Validate: the validation flow |
+    | Can't reach the car remotely | The [MQTT relay](mqtt-relay.md#errors) is the link and reports a problem: broker unreachable or refusing, certificates, or the device not answering | Broker settings |
 
     The approval and validation banners only show over Bluetooth, since both are BLE-only. While either shows, vehicle command tiles are greyed out.
 *   **Charging.** The charge-port tile is on, the Battery tile shows the charging state, and on the remote tier the hero shows the cable and the port glow and the status line shows the charging text.

@@ -36,7 +36,7 @@ enum CommandUiState {
 /// never cached: it is null until the device reports it on the current
 /// connection, cleared whenever the transport or connection changes, and
 /// cleared again when the device goes quiet for as long as the vehicle state
-/// takes to go stale ([kStateLivenessTimeout]), whatever the transport.
+/// takes to go stale on that transport ([stateLivenessTimeout]).
 /// A command shown as available must be one the device just said it accepts.
 /// Over MQTT the device reports the basic commands only.
 class CommandAvailabilityNotifier extends Notifier<CommandAvailability?> {
@@ -48,13 +48,13 @@ class CommandAvailabilityNotifier extends Notifier<CommandAvailability?> {
     ref.onDispose(() => _staleTimer?.cancel());
     final platformId = ref.read(selectedVehicleProvider)?.platformId;
     final subscription = transport.messages.listen(
-      (msg) => _onMessage(msg, platformId),
+      (msg) => _onMessage(msg, platformId, transport.transportType),
     );
     ref.onDispose(subscription.cancel);
     return null;
   }
 
-  void _onMessage(DeviceToApp msg, int? platformId) {
+  void _onMessage(DeviceToApp msg, int? platformId, TransportType transport) {
     // Like vehicleStateProvider, ignore a device reporting another platform.
     if (platformId != null &&
         msg.platformId != 0 &&
@@ -75,7 +75,7 @@ class CommandAvailabilityNotifier extends Notifier<CommandAvailability?> {
           .record(vehicleKey, system.commandAvailability);
     }
     _staleTimer?.cancel();
-    _staleTimer = Timer(kStateLivenessTimeout, () => state = null);
+    _staleTimer = Timer(stateLivenessTimeout(transport), () => state = null);
   }
 }
 
