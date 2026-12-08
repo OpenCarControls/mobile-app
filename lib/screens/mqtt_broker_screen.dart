@@ -635,6 +635,7 @@ class _StatusCard extends ConsumerWidget {
       transportTypeProvider.select((t) => t.carriesSystemCommands),
     );
     final saved = ref.watch(mqttBrokerSettingsProvider).value != null;
+    final resend = ref.read(mqttBrokerDeviceSyncProvider.notifier).resend;
 
     final syncText = _syncText(sync, differs: differs);
     final canResend =
@@ -662,9 +663,7 @@ class _StatusCard extends ConsumerWidget {
             subtitle: Text(syncText),
             trailing: canResend
                 ? TextButton(
-                    onPressed: () => ref
-                        .read(mqttBrokerDeviceSyncProvider.notifier)
-                        .resend(),
+                    onPressed: resend,
                     child: Text(saved ? 'Send to device' : 'Clear on device'),
                   )
                 : null,
@@ -757,12 +756,15 @@ class _TrustCertificateDialog extends StatelessWidget {
       ),
     );
 
-    final title = !pinnable
-        ? "Import the broker's CA"
-        : changed
-        ? "The broker's certificate changed"
-        : 'Trust this broker?';
-    final text = !pinnable ? _caText : changed ? _changedText : _untrustedText;
+    var title = 'Trust this broker?';
+    var text = _untrustedText;
+    if (!pinnable) {
+      title = "Import the broker's CA";
+      text = _caText;
+    } else if (changed) {
+      title = "The broker's certificate changed";
+      text = _changedText;
+    }
     return AlertDialog(
       title: Text(title),
       content: SingleChildScrollView(
