@@ -388,9 +388,9 @@ void main() {
         ..reportTrust(PhoneTrustLevel.PHONE_TRUST_LEVEL_VALIDATED);
       await _settle();
 
-      expect(device.commands.map((c) => c.whichCommand()), [
-        SystemCommand_Command.setMqttBroker,
-        SystemCommand_Command.setMqttClientCertificate,
+      expect(device.commands.map((c) => c.whichAction()), [
+        SystemCommand_Action.setMqttBroker,
+        SystemCommand_Action.setMqttClientCertificate,
       ]);
       expect(device.commands.first.setMqttBroker.password, 'secret');
       expect(

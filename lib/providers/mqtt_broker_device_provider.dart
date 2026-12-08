@@ -11,6 +11,7 @@ import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
+import 'package:open_car_app/transport/car_transport.dart';
 
 /// The device's broker, as it reports it over Bluetooth
 /// (`SystemState.mqtt_broker`): where its settings come from and whether it

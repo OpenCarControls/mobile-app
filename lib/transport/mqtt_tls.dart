@@ -49,10 +49,7 @@ List<Uint8List> pemBlocks(String pem, {String label = 'CERTIFICATE'}) {
   final block = RegExp(
     '-----BEGIN $label-----([A-Za-z0-9+/=\\s]*)-----END $label-----',
   );
-  return [
-    for (final match in block.allMatches(pem))
-      if (_base64(match.group(1)!) case final der?) der,
-  ];
+  return [for (final match in block.allMatches(pem)) ?_base64(match.group(1)!)];
 }
 
 /// The DER of the first private key in [pem] (PKCS#8, PKCS#1 or SEC1), or

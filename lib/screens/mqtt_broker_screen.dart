@@ -11,6 +11,7 @@ import 'package:open_car_app/providers/mqtt_broker_device_provider.dart';
 import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
+import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/transport/mqtt_certificate_probe.dart';
 import 'package:open_car_app/transport/mqtt_tls.dart';
 import 'package:open_car_app/widgets/settings_rows.dart';

@@ -31,7 +31,7 @@ class BrokerCertificate {
       issuer: certificate.issuer,
       notBefore: certificate.startValidity,
       notAfter: certificate.endValidity,
-      sha256: hex(sha256(der)),
+      sha256: _sha256Hex(der),
       publicKeySha256: key,
     );
   }
@@ -59,6 +59,8 @@ class BrokerCertificate {
   static String? _commonName(String distinguishedName) =>
       RegExp(r'CN=([^/,]+)').firstMatch(distinguishedName)?.group(1)?.trim();
 }
+
+String _sha256Hex(List<int> bytes) => hex(sha256(bytes));
 
 /// What checking a broker's certificate found.
 sealed class BrokerCertificateCheck {
