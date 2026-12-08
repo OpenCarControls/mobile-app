@@ -63,8 +63,9 @@ enum MqttRelayStatus {
   /// The broker refused the username and password, or this phone.
   brokerRefused,
 
-  /// The TLS connection failed: the broker's certificate isn't trusted, or
-  /// it refused this phone's certificate.
+  /// The TLS connection failed: the broker's certificate isn't trusted (or
+  /// its key isn't the one the user accepted), or it refused this phone's
+  /// certificate. Nothing was sent to the broker.
   brokerCertificateRejected,
 
   /// The certificates in the settings don't parse.
@@ -100,8 +101,8 @@ const _brokerRefused =
     'The MQTT broker refused the connection. Check the username and password '
     'in Settings.';
 const _brokerCertificateRejected =
-    'The secure connection to the MQTT broker failed. Check its address and '
-    'certificates in Settings.';
+    "The MQTT broker's certificate isn't trusted, or it changed since you "
+    'accepted it. Open the broker settings and save them to check it again.';
 const _certificatesInvalid =
     "The broker certificates in Settings can't be read. Paste them again in "
     'PEM format.';
@@ -196,14 +197,21 @@ class Mqtt5RelayClient implements MqttRelayClient {
       ..logging(on: false)
       ..onDisconnected = _onDisconnected;
     if (address.tls) {
+      final pin = _settings.trustMode == MqttBrokerTrustMode.pinnedKey
+          ? _settings.pinnedKeySha256
+          : null;
       try {
         client
           ..secure = true
           ..securityContext = mqttSecurityContext(
             caPem: _settings.caPem,
+            pinned: pin != null,
             clientCertPem: _settings.clientCertPem,
             clientKeyPem: _settings.clientKeyPem,
           );
+        // A self-signed broker the user accepted: its key is checked, and a
+        // changed key fails the handshake, before the login is sent.
+        if (pin != null) client.onBadCertificate = pinnedKeyCheck(pin);
       } on TlsException catch (e) {
         throw MqttRelayConnectException(MqttRelayConnectFailure.settings, '$e');
       }
