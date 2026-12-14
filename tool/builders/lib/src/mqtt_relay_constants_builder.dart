@@ -5,7 +5,8 @@ import 'package:toml/toml.dart';
 
 /// Generates the MQTT relay's constants (`[mqtt]` in `transport.toml`, see the
 /// contracts' `docs/mqtt-relay.md`), with the limits of the broker settings
-/// the app sends the device (`[mqtt.broker_settings]`).
+/// the app sends the device (`[mqtt.broker_settings]`) and the sealed retained
+/// state (`[sealed_state]`, the contracts' `docs/sealed-state.md`).
 class MqttRelayConstantsBuilder implements Builder {
   @override
   Map<String, List<String>> get buildExtensions => const {
@@ -43,8 +44,32 @@ class MqttRelayConstantsBuilder implements Builder {
       'kMqttRelayDeviceTopicTemplate': value<String>('device_topic_template'),
       'kMqttRelayClientTopicTemplate': value<String>('client_topic_template'),
       'kMqttRelayAppClientIdTemplate': value<String>('app_client_id_template'),
+      'kMqttStateTopicTemplate': value<String>('state_topic_template'),
     };
     final retain = value<bool>('retain');
+    final stateQos = value<int>('state_qos');
+
+    final sealed = transport['sealed_state'];
+    if (sealed is! Map<String, Object?>) {
+      throw StateError('Expected [sealed_state] to be a table.');
+    }
+    int sealedInt(String key) => switch (sealed[key]) {
+      final int value => value,
+      _ => throw StateError('Expected [sealed_state.$key] to be an int.'),
+    };
+    if (sealed['aead'] != 'XChaCha20-Poly1305') {
+      throw StateError('The app only opens XChaCha20-Poly1305 sealed states.');
+    }
+    final sealedInts = <String, int>{
+      'kSealedStateKeyBytes': sealedInt('key_bytes'),
+      'kSealedStateEpochBytes': sealedInt('epoch_bytes'),
+      'kSealedStateNonceBytes': sealedInt('nonce_bytes'),
+      'kSealedStateTagBytes': sealedInt('tag_bytes'),
+      'kSealedStateMaxPlaintextBytes': sealedInt('max_plaintext_bytes'),
+      'kSealedStateMinIntervalSeconds': sealedInt('min_interval_seconds'),
+      'kSealedStateRefreshSeconds': sealedInt('refresh_seconds'),
+      'kSealedStateMaxClockSkewSeconds': sealedInt('max_clock_skew_seconds'),
+    };
 
     final broker = mqtt['broker_settings'];
     if (broker is! Map<String, Object?>) {
@@ -83,7 +108,9 @@ class MqttRelayConstantsBuilder implements Builder {
     for (final MapEntry(:key, :value) in ints.entries) {
       buffer.writeln('const int $key = $value;');
     }
-    buffer.writeln('const bool kMqttRelayRetain = $retain;');
+    buffer
+      ..writeln('const bool kMqttRelayRetain = $retain;')
+      ..writeln('const int kMqttStateQos = $stateQos;');
     for (final MapEntry(:key, :value) in strings.entries) {
       buffer.writeln('const String $key = ${jsonEncode(value)};');
     }
@@ -93,9 +120,15 @@ class MqttRelayConstantsBuilder implements Builder {
     for (final MapEntry(:key, :value) in brokerInts.entries) {
       buffer.writeln('const int $key = $value;');
     }
-    buffer.writeln(
-      'const List<String> kMqttBrokerPublicRoots = ${jsonEncode(roots)};',
-    );
+    buffer
+      ..writeln(
+        'const List<String> kMqttBrokerPublicRoots = ${jsonEncode(roots)};',
+      )
+      ..writeln()
+      ..writeln('// [sealed_state]');
+    for (final MapEntry(:key, :value) in sealedInts.entries) {
+      buffer.writeln('const int $key = $value;');
+    }
 
     await buildStep.writeAsString(
       AssetId(input.package, 'lib/transport/mqtt_relay_constants.g.dart'),

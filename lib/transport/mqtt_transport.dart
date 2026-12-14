@@ -17,6 +17,7 @@ import 'package:open_car_app/config/mqtt_broker_settings.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/secure/client_key.dart';
 import 'package:open_car_app/secure/device_identity.dart';
+import 'package:open_car_app/secure/sealed_state.dart';
 import 'package:open_car_app/secure/secure_channel_constants.g.dart';
 import 'package:open_car_app/secure/secure_session.dart';
 import 'package:open_car_app/transport/car_transport.dart';
@@ -130,10 +131,11 @@ typedef MqttRelayMessage = ({String topic, Uint8List payload});
 /// One connection to the broker. Made anew for each connection attempt, with
 /// a new client ID. Faked in tests.
 abstract interface class MqttRelayClient {
-  /// Connects and subscribes to [topic]. Throws [MqttRelayConnectException].
-  Future<void> connect(String topic);
+  /// Connects and subscribes to [topics]. Throws [MqttRelayConnectException].
+  Future<void> connect(List<String> topics);
 
-  /// Messages on the subscribed topic.
+  /// Messages on the subscribed topics, retained ones included. An empty
+  /// payload (a retained message being cleared) isn't one.
   Stream<MqttRelayMessage> get messages;
 
   /// Completes when the connection drops after [connect] succeeded.
@@ -180,7 +182,7 @@ class Mqtt5RelayClient implements MqttRelayClient {
   Future<void> get disconnected => _disconnected.future;
 
   @override
-  Future<void> connect(String topic) async {
+  Future<void> connect(List<String> topics) async {
     final address = _settings.address;
     if (address == null) {
       throw const MqttRelayConnectException(MqttRelayConnectFailure.settings);
@@ -247,7 +249,9 @@ class Mqtt5RelayClient implements MqttRelayClient {
     }
     _connected = true;
     _updates = client.updates?.listen(_onUpdates);
-    client.subscribe(topic, MqttQos.atLeastOnce);
+    for (final topic in topics) {
+      client.subscribe(topic, MqttQos.atLeastOnce);
+    }
   }
 
   MqttRelayConnectFailure _failureOf(MqttServerClient client) =>
@@ -340,7 +344,12 @@ class _RelayFramePipe implements SecureFramePipe {
 /// `heartbeat_seconds` while the app is in the foreground, and handshakes
 /// again when nothing arrived from the device for `receive_timeout_ms`.
 /// [status] says what it is doing.
-class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
+///
+/// It also subscribes to the device's state topic: [sealedStates] gives the
+/// retained sealed state, the last-known state while the device is offline.
+class MqttCarTransport
+    with WidgetsBindingObserver
+    implements CarTransport, SealedStateSource {
   MqttCarTransport({
     required this.settings,
     required Future<ClientKey> clientKey,
@@ -386,6 +395,7 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
   final bool _observeLifecycle;
 
   final _messages = StreamController<DeviceToApp>.broadcast();
+  final _sealedStates = StreamController<Uint8List>.broadcast();
   final _status = ValueNotifier(MqttRelayStatus.connecting);
   final _stopped = Completer<void>();
 
@@ -394,6 +404,7 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
   SecureChannel? _channel;
   StreamSubscription<DeviceToApp>? _channelMessages;
   StreamSubscription<Uint8List>? _frames;
+  StreamSubscription<MqttRelayMessage>? _stateMessages;
   Timer? _heartbeatTimer;
   Timer? _receiveTimer;
   Timer? _backgroundTimer;
@@ -419,8 +430,11 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
   Stream<DeviceToApp> get messages => _messages.stream;
 
   @override
+  Stream<Uint8List> get sealedStates => _sealedStates.stream;
+
+  @override
   Future<void> send(AppToDevice message) async {
-    if (message.hasSystemCommand()) {
+    if (message.hasSystemCommand() && !carriedRemotely(message)) {
       throw const CarTransportException(
         'This needs a Bluetooth connection to the car.',
       );
@@ -479,6 +493,7 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
       deviceKeyId: _device.keyId,
       clientKeyId: clientKeyId,
     );
+    final stateTopic = sealedStateTopic(_device.keyId);
 
     var attempt = 0;
     while (!_disposed) {
@@ -490,7 +505,7 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
       );
       _client = client;
       try {
-        await client.connect(clientTopic);
+        await client.connect([clientTopic, stateTopic]);
       } on MqttRelayConnectException catch (e) {
         client.close();
         _client = null;
@@ -519,6 +534,11 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
       _setStatus(MqttRelayStatus.waitingForDevice);
       final pipe = _RelayFramePipe(client, deviceTopic, clientTopic);
       _pipe = pipe;
+      _stateMessages = client.messages
+          .where((m) => m.topic == stateTopic)
+          .listen((m) {
+            if (!_sealedStates.isClosed) _sealedStates.add(m.payload);
+          });
       _frames = pipe.frames.listen((_) => _armReceiveTimeout());
       _openChannel(key);
       _startHeartbeat();
@@ -600,6 +620,8 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
     _receiveTimer = null;
     unawaited(_frames?.cancel());
     _frames = null;
+    unawaited(_stateMessages?.cancel());
+    _stateMessages = null;
     unawaited(_channelMessages?.cancel());
     _channelMessages = null;
     unawaited(_channel?.dispose());
@@ -640,5 +662,6 @@ class MqttCarTransport with WidgetsBindingObserver implements CarTransport {
     _closeConnection();
     // [_status] stays usable: listeners may still remove themselves.
     unawaited(_messages.close());
+    unawaited(_sealedStates.close());
   }
 }

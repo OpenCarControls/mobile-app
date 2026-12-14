@@ -18,6 +18,7 @@ import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
 import 'package:open_car_app/providers/mqtt_broker_device_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
+import 'package:open_car_app/providers/sealed_state_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
 import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
@@ -108,6 +109,9 @@ class AppEntryRouter extends ConsumerWidget {
     // Bluetooth reach, and keeps the device's broker status from the start.
     ref.listen(mqttBrokerDeviceSyncProvider, (_, _) {});
     ref.listen(deviceMqttBrokerStateProvider, (_, _) {});
+    // Keeps the state key current and shows the broker's retained state while
+    // the car is offline.
+    ref.listen(sealedStateProvider, (_, _) {});
     final vehicle = ref.watch(selectedVehicleProvider);
     final setupPending = ref.watch(wizardSetupPendingProvider);
     if (vehicle == null || setupPending) return const PairingWizardScreen();

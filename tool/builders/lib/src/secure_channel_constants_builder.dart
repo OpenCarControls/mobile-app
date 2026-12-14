@@ -43,6 +43,7 @@ class SecureChannelConstantsBuilder implements Builder {
       'frame_type_handshake_init': 'kSecureFrameTypeHandshakeInit',
       'frame_type_handshake_response': 'kSecureFrameTypeHandshakeResponse',
       'frame_type_transport': 'kSecureFrameTypeTransport',
+      'frame_type_sealed_state': 'kSecureFrameTypeSealedState',
       'frame_type_unknown_session': 'kSecureFrameTypeUnknownSession',
       'session_id_bytes': 'kSecureChannelSessionIdBytes',
       'counter_bytes': 'kSecureChannelCounterBytes',

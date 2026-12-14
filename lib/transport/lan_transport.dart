@@ -212,7 +212,7 @@ class LanCarTransport implements LanLink {
     if (_disposed || _pipe.isClosed) {
       throw const CarTransportException('The LAN link is down.');
     }
-    if (message.hasSystemCommand()) {
+    if (message.hasSystemCommand() && !carriedRemotely(message)) {
       throw const CarTransportException(
         'This needs a Bluetooth connection to the car.',
       );
