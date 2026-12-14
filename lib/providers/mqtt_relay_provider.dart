@@ -7,6 +7,7 @@ import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/secure/device_identity.dart';
+import 'package:open_car_app/transport/mqtt_certificate_probe.dart';
 import 'package:open_car_app/transport/mqtt_transport.dart';
 
 /// Where each vehicle's broker settings are kept.
@@ -88,3 +89,9 @@ final clientKeyIdProvider = FutureProvider<String>((ref) async {
   final key = await ref.watch(clientKeyStoreProvider).load();
   return deviceKeyIdOf(key.publicKey);
 }, retry: (_, _) => null);
+
+/// Checks a broker's certificate before the settings are saved. Faked in
+/// tests.
+final mqttCertificateProbeProvider = Provider<MqttCertificateProbe>(
+  (_) => probeBrokerCertificate,
+);

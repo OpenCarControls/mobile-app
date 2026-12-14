@@ -4,7 +4,8 @@ import 'package:build/build.dart';
 import 'package:toml/toml.dart';
 
 /// Generates the MQTT relay's constants (`[mqtt]` in `transport.toml`, see the
-/// contracts' `docs/mqtt-relay.md`).
+/// contracts' `docs/mqtt-relay.md`), with the limits of the broker settings
+/// the app sends the device (`[mqtt.broker_settings]`).
 class MqttRelayConstantsBuilder implements Builder {
   @override
   Map<String, List<String>> get buildExtensions => const {
@@ -45,6 +46,36 @@ class MqttRelayConstantsBuilder implements Builder {
     };
     final retain = value<bool>('retain');
 
+    final broker = mqtt['broker_settings'];
+    if (broker is! Map<String, Object?>) {
+      throw StateError('Expected [mqtt.broker_settings] to be a table.');
+    }
+    int limit(String key) => switch (broker[key]) {
+      final int value => value,
+      _ => throw StateError(
+        'Expected [mqtt.broker_settings.$key] to be an int.',
+      ),
+    };
+    final brokerInts = <String, int>{
+      'kMqttBrokerMaxUrlBytes': limit('max_url_bytes'),
+      'kMqttBrokerMaxUsernameBytes': limit('max_username_bytes'),
+      'kMqttBrokerMaxPasswordBytes': limit('max_password_bytes'),
+      'kMqttBrokerMaxCaCertificateBytes': limit('max_ca_certificate_bytes'),
+      'kMqttBrokerMaxClientCertificateBytes': limit(
+        'max_client_certificate_bytes',
+      ),
+      'kMqttBrokerMaxClientPrivateKeyBytes': limit(
+        'max_client_private_key_bytes',
+      ),
+      'kMqttBrokerPinnedPublicKeyBytes': limit('pinned_public_key_bytes'),
+    };
+    final roots = broker['public_roots'];
+    if (roots is! List || roots.any((root) => root is! String)) {
+      throw StateError(
+        'Expected [mqtt.broker_settings.public_roots] to be a list of strings.',
+      );
+    }
+
     final buffer = StringBuffer()
       ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND.')
       ..writeln('// Source: ${input.path} [mqtt]')
@@ -56,6 +87,15 @@ class MqttRelayConstantsBuilder implements Builder {
     for (final MapEntry(:key, :value) in strings.entries) {
       buffer.writeln('const String $key = ${jsonEncode(value)};');
     }
+    buffer
+      ..writeln()
+      ..writeln('// [mqtt.broker_settings]');
+    for (final MapEntry(:key, :value) in brokerInts.entries) {
+      buffer.writeln('const int $key = $value;');
+    }
+    buffer.writeln(
+      'const List<String> kMqttBrokerPublicRoots = ${jsonEncode(roots)};',
+    );
 
     await buildStep.writeAsString(
       AssetId(input.package, 'lib/transport/mqtt_relay_constants.g.dart'),

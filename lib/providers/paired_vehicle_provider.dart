@@ -209,7 +209,7 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
     unawaited(
       ref
           .read(mqttBrokerStoreProvider)
-          .delete(target)
+          .forget(target)
           .catchError((Object _) {}),
     );
     await Future.wait([
