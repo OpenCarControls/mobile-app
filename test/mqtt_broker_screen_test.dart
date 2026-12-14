@@ -64,9 +64,14 @@ class _UnvalidatedLink implements CarTransport {
 class _FakeProbe {
   BrokerCertificateCheck next = const BrokerCertificateTrusted();
   final checked = <String>[];
+  final caPems = <String>[];
 
-  Future<BrokerCertificateCheck> call(MqttBrokerAddress address) async {
+  Future<BrokerCertificateCheck> call(
+    MqttBrokerAddress address,
+    String caPem,
+  ) async {
     checked.add('$address');
+    caPems.add(caPem);
     return next;
   }
 }
@@ -172,10 +177,30 @@ void main() {
     final saved = await MqttBrokerStore(store).load(_config.storageKey);
     expect(saved?.url, 'mqtts://broker.example.org');
     expect(saved?.caPem, _caPem);
+    // Checked against that CA first.
+    expect(_probe.caPems, [_caPem]);
 
     // Saved: leaving doesn't ask.
     await _back(tester);
     expect(find.byType(MqttBrokerScreen), findsNothing);
+  });
+
+  testWidgets('a certificate not from the imported CA is caught', (
+    tester,
+  ) async {
+    final (store, picker) = await _pump(tester);
+    picker.next = const PickedTextFile(name: 'ca.pem', text: _caPem);
+    _probe.next = BrokerCertificateUntrusted(_selfSigned);
+    await tester.enterText(_host, 'broker.test');
+    await tester.tap(find.text('Choose file').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining("isn't from this CA"), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await MqttBrokerStore(store).load(_config.storageKey), isNull);
   });
 
   testWidgets('refuses a file that is not a certificate', (tester) async {

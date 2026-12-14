@@ -156,8 +156,11 @@ String mqttBrokerConnectionText(MqttBrokerState state) {
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_CERTIFICATE_NOT_TRUSTED:
       return "The device doesn't trust the broker's certificate.";
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_TLS_FAILED:
-      return 'The secure connection failed. The broker may want a client '
-          'certificate.';
+      return 'The secure connection failed: no cipher in common, or the '
+          'broker wants a client certificate.';
+    case MqttBrokerConnection.MQTT_BROKER_CONNECTION_OUT_OF_MEMORY:
+      return 'The device ran out of memory for the secure connection. It '
+          'tries again, and restarts if that keeps failing.';
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_LOGIN_REFUSED:
       return "The broker refused the device's username and password.";
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_REFUSED:

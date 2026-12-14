@@ -21,13 +21,14 @@ The screen also shows the device key ID and this phone's client key ID, for the 
 
 ## Trusting the broker
 
-With MQTTS, **Save** first checks the broker's certificate like a browser (`probeBrokerCertificate` in `lib/transport/mqtt_certificate_probe.dart`, unless a CA is set): a TLS handshake, then the socket is closed. Nothing else is sent, so the username and password never reach a broker that isn't trusted yet.
+With MQTTS, **Save** first checks the broker's certificate like a browser (`probeBrokerCertificate` in `lib/transport/mqtt_certificate_probe.dart`): a TLS handshake, then the socket is closed. Nothing else is sent, so the username and password never reach a broker that isn't trusted yet.
 
 *   **Trusted by the phone's authorities** (Let's Encrypt, a hosted broker): saved without a question. The device trusts it through the public roots its firmware ships with (`kMqttBrokerPublicRoots`).
 *   **Not trusted** (self-signed): the app shows its name, issuer, dates and SHA-256 fingerprint, and asks **Trust this broker?** Trusting it pins the SHA-256 of its public key (`pinnedKeySha256`) for the vehicle; the phone and the device then accept that key only, whatever the certificate's issuer and name. A renewed certificate with the same key still works.
 *   **The key accepted before:** saved without a question.
 *   **Another key than the one accepted:** the app says **The broker's certificate changed** and warns that someone may be intercepting the connection. Until the user trusts the new key, the relay refuses the broker: `pinnedKeyCheck` fails the TLS handshake before the login is sent, and the dashboard shows `brokerCertificateRejected`.
 *   **A private CA's chain:** the platform only shows the app the CA's certificate, not the broker's, so the key can't be pinned. The app asks to import that CA instead.
+*   **An imported CA:** the certificate must be from that CA and name the host, as the device checks it. Otherwise, or when the broker doesn't answer, the app says why and can save anyway.
 *   **No answer:** the app says why, and can save anyway; the phone then trusts its authorities (or keeps the key accepted before), and the certificate is checked again on the next save.
 
 The app never connects without verifying the certificate.
@@ -36,7 +37,7 @@ The app never connects without verifying the certificate.
 
 Saving sends the settings to the device over Bluetooth (`mqttBrokerDeviceSyncProvider` in `lib/providers/mqtt_broker_device_provider.dart`): `SetMqttBrokerCommand` with the URL, the device's login and its trust (`public_roots`, the pinned key, or the CA as DER), then with MQTTS `SetMqttClientCertificateCommand` (empty when the device has no certificate, which removes one set before). **Remove** sends `ClearMqttBrokerCommand`. `mqttBrokerDeviceCommands` in `lib/config/mqtt_broker_device.dart` builds them, and refuses what the device would refuse (the limits are `[mqtt.broker_settings]` in the contracts' `transport.toml`).
 
-The device only takes them over Bluetooth from a phone validated in the car. When that isn't the case, they wait: the vehicle is marked in the `MqttBrokerStore` (`isDevicePending`), the screen says the device still has its old settings, and they are sent on the next connection where this phone is validated (the provider is listened to from `AppEntryRouter`). A refusal (for example `mqtt://` on a device with LTE) is shown with its reason and isn't sent again until the settings change.
+The device only takes them over Bluetooth from a phone validated in the car. When that isn't the case, they wait: the vehicle is marked in the `MqttBrokerStore` (`isDevicePending`), the screen says the device still has its old settings, and they are sent on the next connection where this phone is validated (the provider is listened to from `AppEntryRouter`). A refusal (for example `mqtt://` on a device with LTE) is shown with its reason and isn't sent again until the settings change; **Send to device** isn't offered after one either. When the device reports that it needs TLS (`tls_required`, a device with LTE), the screen refuses MQTT for the phone too, since the phone would use the same plain connection over mobile data.
 
 The screen's **Status** card shows, next to the phone's own relay status, what the device reports in `SystemState.mqtt_broker` (`deviceMqttBrokerStateProvider`, Bluetooth only): whether it reaches the broker and why not. When the device reports other settings than the phone's (another URL, username, trust or fingerprint), it offers **Send to device**.
 

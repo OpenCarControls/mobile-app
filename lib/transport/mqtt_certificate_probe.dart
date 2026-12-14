@@ -94,9 +94,14 @@ final class BrokerCertificateCheckFailed extends BrokerCertificateCheck {
   final String message;
 }
 
-/// Checks the certificate of the broker at [address]. Faked in tests.
+/// Checks the certificate of the broker at [address]: against the phone's
+/// certificate authorities, or with a [caPem] (PEM) against that CA only. Faked
+/// in tests.
 typedef MqttCertificateProbe =
-    Future<BrokerCertificateCheck> Function(MqttBrokerAddress address);
+    Future<BrokerCertificateCheck> Function(
+      MqttBrokerAddress address,
+      String caPem,
+    );
 
 /// How long to wait for the broker's TLS handshake.
 const brokerCertificateProbeTimeout = Duration(seconds: 15);
@@ -106,7 +111,14 @@ const brokerCertificateProbeTimeout = Duration(seconds: 15);
 /// username nor the password reaches a broker that isn't trusted yet.
 Future<BrokerCertificateCheck> probeBrokerCertificate(
   MqttBrokerAddress address,
+  String caPem,
 ) async {
+  final context = _contextFor(caPem);
+  if (context == null) {
+    return const BrokerCertificateCheckFailed(
+      "The CA certificate can't be read.",
+    );
+  }
   // The first certificate the platform didn't trust: the broker's own when it
   // is self-signed or sent alone, else the top of the chain it sent.
   X509Certificate? flagged;
@@ -114,7 +126,7 @@ Future<BrokerCertificateCheck> probeBrokerCertificate(
     final socket = await SecureSocket.connect(
       address.host,
       address.port,
-      context: SecurityContext(withTrustedRoots: true),
+      context: context,
       onBadCertificate: (certificate) {
         flagged ??= certificate;
         // Finish the handshake to read the broker's own certificate. The
@@ -154,6 +166,14 @@ Future<BrokerCertificateCheck> probeBrokerCertificate(
     return BrokerCertificateCheckFailed(
       "Couldn't check the broker's certificate ($e).",
     );
+  }
+}
+
+SecurityContext? _contextFor(String caPem) {
+  try {
+    return mqttSecurityContext(caPem: caPem);
+  } on TlsException {
+    return null;
   }
 }
 

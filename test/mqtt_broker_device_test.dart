@@ -454,6 +454,10 @@ void main() {
 
       final state = container.read(deviceMqttBrokerStateProvider)!;
       expect(mqttBrokerConnectionText(state), contains("doesn't trust"));
+      final outOfMemory = state.deepCopy()
+        ..connection =
+            MqttBrokerConnection.MQTT_BROKER_CONNECTION_OUT_OF_MEMORY;
+      expect(mqttBrokerConnectionText(outOfMemory), contains('memory'));
     });
   });
 }

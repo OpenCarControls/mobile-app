@@ -164,6 +164,11 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       return 'Enter the broker as a host name or IP address, with an '
           'optional :port.';
     }
+    final device = ref.read(deviceMqttBrokerStateProvider);
+    if (!_tls && device != null && device.tlsRequired) {
+      return "The car's device uses LTE, so the broker needs MQTTS (TLS), "
+          'for this phone too.';
+    }
     return settings.problem;
   }
 
@@ -198,9 +203,7 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       return;
     }
     var settings = _entered;
-    final mode = settings.trustMode;
-    if (mode == MqttBrokerTrustMode.publicAuthorities ||
-        mode == MqttBrokerTrustMode.pinnedKey) {
+    if (settings.trustMode != MqttBrokerTrustMode.none) {
       final checked = await _checkCertificate(settings);
       if (checked == null || !mounted) return;
       settings = checked;
@@ -210,8 +213,9 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
 
   /// Checks the broker's certificate like a browser: the phone's authorities
   /// trust it, or it is the key accepted before, or the user is shown it and
-  /// asked. Nothing but the TLS handshake reaches the broker. Returns the
-  /// settings with the key to pin, or null to not save.
+  /// asked. With an imported CA, that the certificate is from it. Nothing but
+  /// the TLS handshake reaches the broker. Returns the settings with the key to
+  /// pin, or null to not save.
   Future<MqttBrokerSettings?> _checkCertificate(
     MqttBrokerSettings settings,
   ) async {
@@ -220,10 +224,14 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       _error = null;
     });
     final probe = ref.read(mqttCertificateProbeProvider);
-    final check = await probe(settings.address!).whenComplete(() {
+    final address = settings.address!;
+    final check = await probe(address, settings.caPem).whenComplete(() {
       if (mounted) setState(() => _checking = false);
     });
     if (!mounted) return null;
+    if (settings.trustMode == MqttBrokerTrustMode.ca) {
+      return _checkedWithCa(settings, check);
+    }
     final pin = pinAfterCheck(check, settings.pinnedKeySha256);
     if (pin != null) {
       setState(() => _pinned = pin);
@@ -256,6 +264,33 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       case BrokerCertificateTrusted():
         return settings;
     }
+  }
+
+  /// With an imported CA: saves when the broker's certificate is from it, and
+  /// otherwise says so and offers to save anyway.
+  Future<MqttBrokerSettings?> _checkedWithCa(
+    MqttBrokerSettings settings,
+    BrokerCertificateCheck check,
+  ) async {
+    final String problem;
+    switch (check) {
+      case BrokerCertificateTrusted():
+        return settings;
+      case BrokerCertificateUntrusted(:final certificate):
+        problem =
+            "The broker's certificate (${certificate.name}, from "
+            "${certificate.issuerName}) isn't from this CA, or doesn't name "
+            'the host. The device would refuse it too.';
+      case BrokerCertificateCheckFailed(:final message):
+        problem = message;
+    }
+    final saveAnyway = await confirmSettingsAction(
+      context,
+      title: "Couldn't check the certificate",
+      message: '$problem\n\nSave anyway?',
+      action: 'Save anyway',
+    );
+    return saveAnyway ? settings : null;
   }
 
   Future<void> _remove() async {
@@ -639,10 +674,12 @@ class _StatusCard extends ConsumerWidget {
     final resend = ref.read(mqttBrokerDeviceSyncProvider.notifier).resend;
 
     final syncText = _syncText(sync, differs: differs);
+    // Not after a refusal: the same settings would only be refused again.
     final canResend =
         bluetooth &&
+        differs &&
         sync.status != MqttBrokerDeviceSyncStatus.sending &&
-        (differs || sync.status == MqttBrokerDeviceSyncStatus.refused);
+        sync.status != MqttBrokerDeviceSyncStatus.refused;
 
     return SettingsCard(
       children: [
