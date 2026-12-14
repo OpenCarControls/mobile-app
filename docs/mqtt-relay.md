@@ -49,7 +49,26 @@ The screen's **Status** card shows, next to the phone's own relay status, what t
 *   **Secure channel:** a `SecureChannel` over the topics, one frame per MQTT message. The first heartbeat handshakes. A broker reconnect starts a new channel, because the device ends the sessions of a broker connection that dropped.
 *   **Heartbeat:** an `AppToDevice.heartbeat` through the session every `heartbeat_seconds` while the app is in the foreground (and for 30 s after it goes to the background). The device sends a session with a recent heartbeat each basic state update, at most one a second, and otherwise one every 30 s.
 *   **Receive timeout:** the device repeats its system state every 30 s, so when nothing arrives for `receive_timeout_ms` the session is taken for lost and a new channel handshakes again.
-*   **What it carries:** the remote tier, like the LAN: the basic state, and basic vehicle commands from a validated phone. The device refuses advanced commands (`REJECTED_UNAVAILABLE`), and the app refuses system commands before sending.
+*   **What it carries:** the remote tier, like the LAN: the basic state, and basic vehicle commands from a validated phone. The device refuses advanced commands (`REJECTED_UNAVAILABLE`), and the app refuses system commands before sending, except `GetStateKeyCommand` (see below).
+*   **Retained state:** the client also subscribes to the device's state topic `opencar/{device_key_id}/state` and passes its messages on as `sealedStates` (see [Last-known state](#last-known-state)).
+
+## Last-known state
+
+The device keeps its last basic state on the broker as a retained message, sealed with a state key every enrolled phone can fetch (contracts `docs/sealed-state.md`). The broker only sees ciphertext. The app uses it to show where the car was when it can't reach it live, and for notifications.
+
+*   **State key:** `sealedStateProvider` (`lib/providers/sealed_state_provider.dart`, listened to from `AppEntryRouter`) keeps each vehicle's key (`SealedStateKey`: 32 bytes and an epoch) in secure storage (`StateKeyStore`). When the device reports a `SystemState.state_key_epoch` other than the stored key's on any live link, it sends `GetStateKeyCommand`, the one system command the LAN and the relay carry. That happens after the phone's key is enrolled, and after the device made a new key because a phone was removed. Unpairing forgets the key.
+*   **Opening:** `readSealedState` (`lib/secure/sealed_state.dart`) checks the frame type and epoch, opens it with XChaCha20-Poly1305 (associated data: the frame header and the device key ID), and rejects one without a state or a wall clock, or more than `max_clock_skew_seconds` ahead of the phone. A frame sealed with an unknown key is kept and opened once the key is fetched. `test/sealed_state_test.dart` checks the contract's test vectors.
+*   **Showing it:** while the state isn't live, `VehicleStateNotifier.applyLastKnownState` merges the opened basic state into the cache when it is newer than the cached one, and dates the snapshot by the device's wall clock (`DeviceToApp.wall_clock_ms`), so the connection pill says "Offline · Updated 20 min ago". A live state always wins.
+
+## Notifications
+
+Android only. With **Notifications** on for a vehicle (Settings, vehicle card; needs a broker, and asks for the notification permission), a periodic WorkManager job (`lib/background/state_check.dart`, every 15 minutes at best, only with a network) runs with the app closed:
+
+1.  For each paired vehicle with notifications on, a broker, a pinned device and a state key, it connects once (`readRetainedState`, a new client ID each time), takes the retained state, and disconnects. No connection is kept between checks.
+2.  It opens the state like the app does and compares it with the one it read before (`NotifiedState`, in `SharedPreferences`). The first state only sets the baseline; an older or equal one is skipped.
+3.  It evaluates the vehicle definition's `notificationRules` (`lib/models/vehicle_notifications.dart`) on the two basic states and posts what they raise on the "Vehicle alerts" channel (`flutter_local_notifications`), one notification per vehicle and rule, replaced by the next.
+
+The energy stores give every platform two rules (`energyNotificationRules`): charging finished (or stopped before the limit), and the level falling below 20%. A state sealed with a key the app doesn't have yet is skipped until the app next reaches the car and fetches the key. The job is scheduled at startup and whenever the setting changes, and cancelled when no vehicle notifies.
 
 ## Errors
 

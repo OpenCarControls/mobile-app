@@ -13,6 +13,9 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications needs the newer Java APIs on older
+        // Android versions.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -48,6 +51,7 @@ flutter {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // RxJava 2 and RxAndroidBle are dependencies of reactive_ble_mobile, but
     // the plugin doesn't expose them to this module, so OpenCarApplication.kt
     // can only import them if they are declared here. Keep the RxAndroidBle

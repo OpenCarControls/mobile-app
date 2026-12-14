@@ -4,6 +4,7 @@ import 'package:protobuf/protobuf.dart';
 import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/models/vehicle_description.dart';
 import 'package:open_car_app/models/vehicle_history.dart';
+import 'package:open_car_app/models/vehicle_notifications.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/theme/vehicle_skin.dart';
 import 'package:open_car_app/transport/car_transport.dart';
@@ -46,6 +47,10 @@ abstract class VehicleDefinition {
   /// The remote header's status line ("Charging · 7.2 kW"), or null when it
   /// has nothing to say.
   String? statusLine(VehicleSnapshot snapshot);
+
+  /// What the background check notifies about, from the basic state (see
+  /// `lib/models/vehicle_notifications.dart`). Empty for none.
+  List<NotificationRule> get notificationRules;
 
   // ── Tiles ───────────────────────────────────────────────────────────────
 

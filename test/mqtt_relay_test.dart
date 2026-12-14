@@ -328,23 +328,28 @@ void main() {
       expect(device.received.where((m) => m.hasSystemCommand()), isEmpty);
     });
 
-    test('sends the state key request, the one remote system command', () async {
-      final relay = transport();
-      await _until(() => relay.status.value == MqttRelayStatus.connected);
+    test(
+      'sends the state key request, the one remote system command',
+      () async {
+        final relay = transport();
+        await _until(() => relay.status.value == MqttRelayStatus.connected);
 
-      await relay.send(
-        AppToDevice(
-          messageId: Int64(4),
-          systemCommand: SystemCommand(getStateKey: GetStateKeyCommand()),
-        ),
-      );
-      await _until(() => device.received.any((m) => m.hasSystemCommand()));
-      expect(
-        device.received.lastWhere((m) => m.hasSystemCommand()).systemCommand
-            .hasGetStateKey(),
-        isTrue,
-      );
-    });
+        await relay.send(
+          AppToDevice(
+            messageId: Int64(4),
+            systemCommand: SystemCommand(getStateKey: GetStateKeyCommand()),
+          ),
+        );
+        await _until(() => device.received.any((m) => m.hasSystemCommand()));
+        expect(
+          device.received
+              .lastWhere((m) => m.hasSystemCommand())
+              .systemCommand
+              .hasGetStateKey(),
+          isTrue,
+        );
+      },
+    );
 
     test('passes on the retained state and nothing else as sealed', () async {
       final relay = transport();

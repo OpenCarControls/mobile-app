@@ -7,7 +7,7 @@ Related docs: [BLE & pairing](ble.md) Â· [Code generation](code-generation.md) Â
 ## VehicleDefinition (`lib/models/vehicle_definition.dart`)
 Abstract class tying constants, proto types, the dashboard description and the stub transport together. Concrete implementations live in `lib/cars/<vehicle>/` (currently `egmp` and `virtual_car`). Add a new one to `availableVehiclesProvider` (`lib/providers/selected_vehicle_provider.dart`) to register it.
 
-Key methods: `decodeBasicState(bytes)`, `decodeAdvancedState(bytes)`, `buildHero(context, snapshot)`, `buildDebugDrawer()` (debug builds only), `createStubTransport()`. A definition also returns its `skin` (see [Theming](ui-theming.md)).
+Key methods: `decodeBasicState(bytes)`, `decodeAdvancedState(bytes)`, `buildHero(context, snapshot)`, `buildDebugDrawer()` (debug builds only), `createStubTransport()`, and `notificationRules`, the changes of the basic state the background check notifies about (see [Notifications](mqtt-relay.md#notifications)). A definition also returns its `skin` (see [Theming](ui-theming.md)).
 
 It also describes the vehicle for the shared dashboard ([Vehicle description](ui.md#vehicle-description)): its display name and platform label, hero, display units, energy stores, header status line, climate, its tile catalog (`lib/models/tile_catalog.dart`) and a default layout per tier. Tiles carry data accessors and commands, not widgets, so the shared tile widgets draw every platform alike; only chart tiles and custom tiles (`CustomTileDefinition`, for a layout no shared tile has) bring their own builder, and a command tile may bring its own face (`CommandTileDefinition.content`) while the shared command behaviour (greying out, pending, failure) stays. A command's `unavailableReason` says why it is greyed out when the state tells, in place of the generic reason. A platform's simple tiles live together in its `catalog.dart`; each custom one (climate, energy, a chart, a custom tile, a command with its own face) gets its own file in the platform's `tiles/` folder, with the helpers only it uses. `test/vehicle_catalog_test.dart` checks every registered vehicle's catalog and layouts.
 
@@ -65,7 +65,9 @@ If a paired device later reports a different non-zero `platform_id`, `vehicleSta
 | `themeModeProvider` | The user's theme mode (system, light, dark), saved in `SharedPreferences` |
 | `initialThemeModeProvider` | Pre-loaded theme mode override injected at startup |
 | `currentSkinProvider` | The current vehicle's skin, or the default one when no vehicle is known |
-| `vehicleStateProvider` | `VehicleSnapshot` + `sendBasicCommand()` / `sendAdvancedCommand()` / `sendSystemCommand()` (BLE only) |
+| `vehicleStateProvider` | `VehicleSnapshot` + `sendBasicCommand()` / `sendAdvancedCommand()` / `sendSystemCommand()` (BLE only, but for `GetStateKeyCommand`) / `applyLastKnownState()` |
+| `sealedStateProvider` | The current vehicle's state key: fetches a new one when the device reports another epoch, and opens the broker's retained state as the last-known state. See [Last-known state](mqtt-relay.md#last-known-state) |
+| `notificationSettingsProvider` | The vehicles with notifications on (Android), saved in `SharedPreferences`; schedules the background check |
 | `canAccessStateProvider` | The device's CAN access state (`SystemState.can_access`), from the current connection only: null until reported on it, cleared on every transport or connection change, never cached |
 | `canBusHealthProvider` | Each CAN bus's health by bus id (`SystemState.can_bus_health`): the device's status for the last few seconds and its counters since boot. From the current connection only, like `canAccessStateProvider`; BLE only. `AppEntryRouter` listens to it from the start, so the report sent when the app subscribes is kept for the settings |
 | `canAccessActionsProvider` | Approves or withdraws vehicle control and toggles the developer write lock |

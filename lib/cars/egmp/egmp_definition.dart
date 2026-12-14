@@ -13,6 +13,7 @@ import 'package:open_car_app/generated/opencar/cars/egmp/v1/egmp.pb.dart';
 import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/models/vehicle_description.dart';
+import 'package:open_car_app/models/vehicle_notifications.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/theme/vehicle_skin.dart';
 import 'package:open_car_app/transport/car_transport.dart';
@@ -72,6 +73,10 @@ class EgmpDefinition implements VehicleDefinition {
 
   @override
   List<EnergyDescription> get energy => [egmpBattery];
+
+  @override
+  List<NotificationRule> get notificationRules =>
+      energyNotificationRules(egmpBattery);
 
   @override
   int? drivingSpeedKmh(VehicleSnapshot snapshot) =>

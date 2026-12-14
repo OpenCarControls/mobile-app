@@ -1,10 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:cryptography/cryptography.dart';
-import 'package:cryptography/dart.dart';
-import 'package:fixnum/fixnum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,6 +19,8 @@ import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/secure/client_key.dart';
 import 'package:open_car_app/secure/sealed_state.dart';
 import 'package:open_car_app/transport/car_transport.dart';
+
+import 'support/seal_state.dart';
 
 const _deviceKeyId = '1e1c177be4a37ca2c0ea';
 final _key = SealedStateKey(epoch: 3, key: List.generate(32, (i) => 0x80 + i));
@@ -103,35 +101,15 @@ class _MemoryStore implements SecretStore {
   Future<void> delete(String key) async => values.remove(key);
 }
 
-/// Seals [odometer] like the device, at [takenAt], with [key].
-Future<List<int>> _seal({
-  required int odometer,
-  required DateTime takenAt,
-  SealedStateKey? key,
-}) async {
-  final sealKey = key ?? _key;
-  final plaintext = DeviceToApp(
-    platformId: virtual_car.kPlatformId,
-    stateUpdate: StateUpdate(
-      vehicleState: VehicleState(
-        basicStateBytes: BasicState(odometer: odometer).writeToBuffer(),
-      ),
-    ),
-    wallClockMs: Int64(takenAt.millisecondsSinceEpoch),
-  ).writeToBuffer();
-  final header = [
-    4,
-    ...(ByteData(4)..setUint32(0, sealKey.epoch)).buffer.asUint8List(),
-  ];
-  final nonce = List.generate(24, (i) => i);
-  final box = await const DartXchacha20.poly1305Aead().encrypt(
-    plaintext,
-    secretKey: SecretKey(sealKey.key),
-    nonce: nonce,
-    aad: [...header, ...ascii.encode(_deviceKeyId)],
-  );
-  return [...header, ...nonce, ...box.cipherText, ...box.mac.bytes];
-}
+/// Seals [odometer] like the device, at [takenAt].
+Future<List<int>> _seal({required int odometer, required DateTime takenAt}) =>
+    sealState(
+      platformId: virtual_car.kPlatformId,
+      basicStateBytes: BasicState(odometer: odometer).writeToBuffer(),
+      takenAt: takenAt,
+      key: _key,
+      deviceKeyId: _deviceKeyId,
+    );
 
 Future<void> _until(bool Function() condition) async {
   for (var i = 0; i < 200 && !condition(); i++) {
