@@ -10,7 +10,7 @@ Each vehicle has its own broker settings, set in Settings > MQTT broker (`MqttBr
 *   **Username and password:** the broker login. The device uses the same one unless **Separate login for the device** (under Advanced) gives it its own, for a broker whose access rules tell the phone and the device apart.
 *   **Certificate:** with MQTTS, how the broker's certificate is trusted (see [Trusting the broker](#trusting-the-broker)): the phone's certificate authorities, the broker's key accepted on this screen, or a CA certificate picked from a file (your own CA, so a renewed broker certificate with a new key keeps working).
 
-Client certificates (mTLS) aren't supported: neither the phone nor the device presents one, so a broker that requires them refuses both. A login keeps strangers off the broker, and the secure channel authenticates the phone and the device to each other.
+Client certificates (mTLS) aren't supported: neither the phone nor the device presents one, so a broker that requires them refuses both. With TLS 1.3 the broker only refuses after the handshake, so the device reports it as unreachable: for an `mqtts://` broker, the Status card's text then also names a required client certificate as a possible cause. A login keeps strangers off the broker, and the secure channel authenticates the phone and the device to each other.
 
 ### Login and access rules
 

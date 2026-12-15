@@ -122,6 +122,13 @@ String mqttBrokerConnectionText(MqttBrokerState state) {
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_CONNECTED:
       return 'Connected to the broker.';
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_UNREACHABLE:
+      // A TLS 1.3 broker that requires a client certificate closes the
+      // connection after the handshake, which the device sees as unreachable.
+      if (state.url.startsWith('mqtts://')) {
+        return "Can't reach the broker. Check its address and the device's "
+            "network, or the broker requires a client certificate, which isn't "
+            'supported.';
+      }
       return "Can't reach the broker. Check its address and the device's "
           'network.';
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_CERTIFICATE_NOT_TRUSTED:

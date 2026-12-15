@@ -437,6 +437,18 @@ void main() {
         ..connection =
             MqttBrokerConnection.MQTT_BROKER_CONNECTION_OUT_OF_MEMORY;
       expect(mqttBrokerConnectionText(outOfMemory), contains('memory'));
+      final unreachable = state.deepCopy()
+        ..url = 'mqtt://broker.lan'
+        ..connection = MqttBrokerConnection.MQTT_BROKER_CONNECTION_UNREACHABLE;
+      expect(
+        mqttBrokerConnectionText(unreachable),
+        isNot(contains('client certificate')),
+      );
+      unreachable.url = 'mqtts://broker.example.org';
+      expect(
+        mqttBrokerConnectionText(unreachable),
+        contains('requires a client certificate'),
+      );
     });
   });
 }
