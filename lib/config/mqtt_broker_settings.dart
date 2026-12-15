@@ -160,17 +160,6 @@ class MqttBrokerSettings {
     if (devicePassword.isNotEmpty) 'devicePassword': devicePassword,
   };
 
-  /// The keys older builds saved for client certificates (mTLS, removed):
-  /// [fromJson] ignores them.
-  static const removedJsonKeys = [
-    'clientCertPem',
-    'clientKeyPem',
-    'deviceClientCertPem',
-    'deviceClientKeyPem',
-  ];
-
-  /// Reads saved settings. Those saved by older builds load too, without
-  /// their client certificates ([removedJsonKeys]).
   static MqttBrokerSettings? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final url = json['url'];
@@ -245,24 +234,15 @@ class MqttBrokerStore {
       'mqtt_broker.$vehicleStorageKey';
 
   /// The vehicle's settings, or null when none are stored or they can't be
-  /// read. Settings an older build saved with client certificates are saved
-  /// again without them, so their private keys don't stay on the phone.
+  /// read.
   Future<MqttBrokerSettings?> load(String vehicleStorageKey) async {
     final raw = await _store.read(_key(vehicleStorageKey));
     if (raw == null || raw.isEmpty) return null;
-    final Object? json;
     try {
-      json = jsonDecode(raw);
+      return MqttBrokerSettings.fromJson(jsonDecode(raw));
     } on FormatException {
       return null;
     }
-    final settings = MqttBrokerSettings.fromJson(json);
-    if (settings != null &&
-        json is Map &&
-        MqttBrokerSettings.removedJsonKeys.any(json.containsKey)) {
-      await save(vehicleStorageKey, settings);
-    }
-    return settings;
   }
 
   Future<void> save(String vehicleStorageKey, MqttBrokerSettings settings) =>

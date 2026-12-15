@@ -30,9 +30,6 @@ import 'package:open_car_app/transport/mqtt_tls.dart';
 /// A self-signed certificate for `broker.test` (EC P-256), shared with the
 /// firmware's tests, and the SHA-256 of its public key.
 final _certDer = File('test/fixtures/broker-selfsigned.der').readAsBytesSync();
-final _keyDer = File(
-  'test/fixtures/broker-selfsigned-key.der',
-).readAsBytesSync();
 const _certKeySha256 =
     '92d70ae6947d808845035b72a34253b378bbdfc2262f0173adaa2d40561d5e18';
 
@@ -40,7 +37,6 @@ String _pem(String label, List<int> der) =>
     '-----BEGIN $label-----\n${base64.encode(der)}\n-----END $label-----\n';
 
 final _certPem = _pem('CERTIFICATE', _certDer);
-final _keyPem = _pem('PRIVATE KEY', _keyDer);
 
 class _MemoryStore implements SecretStore {
   final values = <String, String>{};
@@ -235,32 +231,6 @@ void main() {
       expect(MqttBrokerSettings.fromJson(json), settings);
       expect(settings.trustMode, MqttBrokerTrustMode.pinnedKey);
       expect(settings.deviceLogin, (username: 'car', password: 'd'));
-    });
-
-    test('settings saved with client certificates load without them, and are '
-        'saved again without the keys', () async {
-      final store = _MemoryStore();
-      const key = 'vehicle';
-      store.values['mqtt_broker.$key'] = jsonEncode({
-        'url': 'mqtts://broker.test',
-        'username': 'phone',
-        'password': 'p',
-        'clientCertPem': _certPem,
-        'clientKeyPem': _keyPem,
-        'deviceClientCertPem': _certPem,
-        'deviceClientKeyPem': _keyPem,
-      });
-      final brokers = MqttBrokerStore(store);
-      const expected = MqttBrokerSettings(
-        url: 'mqtts://broker.test',
-        username: 'phone',
-        password: 'p',
-      );
-      expect(await brokers.load(key), expected);
-      final saved = store.values['mqtt_broker.$key']!;
-      expect(saved, isNot(contains('PRIVATE KEY')));
-      expect(MqttBrokerSettings.fromJson(jsonDecode(saved)), expected);
-      expect(await brokers.load(key), expected);
     });
 
     test('refuses a pin with a CA or without TLS', () {

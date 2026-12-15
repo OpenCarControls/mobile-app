@@ -10,7 +10,7 @@ Each vehicle has its own broker settings, set in Settings > MQTT broker (`MqttBr
 *   **Username and password:** optional. The device uses the same ones unless **Separate login for the device** (under Advanced) gives it its own, for a broker whose access rules tell the phone and the device apart.
 *   **Certificate:** with MQTTS, how the broker's certificate is trusted (see [Trusting the broker](#trusting-the-broker)): the phone's certificate authorities, the broker's key accepted on this screen, or a CA certificate picked from a file (your own CA, so a renewed broker certificate with a new key keeps working).
 
-Client certificates (mTLS) aren't supported: neither the phone nor the device presents one, so a broker that requires them refuses both. A login keeps strangers off the broker, and the secure channel authenticates the phone and the device to each other. Settings saved by older builds with client certificates load without them, and are saved again at once so their keys don't stay on the phone (`MqttBrokerStore.load`).
+Client certificates (mTLS) aren't supported: neither the phone nor the device presents one, so a broker that requires them refuses both. A login keeps strangers off the broker, and the secure channel authenticates the phone and the device to each other.
 
 The CA certificate is picked from a file (PEM) with the system file picker: `TextFilePicker` calls the `opencar/files` channel, which `MainActivity` answers with `ACTION_OPEN_DOCUMENT`. That grants access to the one file picked, so the app needs no storage permission, and it reads at most 64 KB.
 
