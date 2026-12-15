@@ -1,5 +1,5 @@
 /// The background check of the last-known state (Android): a periodic
-/// WorkManager job that, with the app closed, reads each notifying vehicle's
+/// WorkManager job (`StateCheckWorker.kt`) that, with the app closed, reads each notifying vehicle's
 /// sealed retained state from its broker, compares it with the one it read
 /// before, and posts the notifications the vehicle's rules raise. One short
 /// broker connection per vehicle and check; no connection is kept.
@@ -9,10 +9,13 @@ import 'dart:async';
 import 'dart:developer' as dev;
 import 'dart:math' as math;
 
+import 'dart:ui' show DartPluginRegistrant;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:workmanager/workmanager.dart';
 
 import 'package:open_car_app/config/mqtt_broker_settings.dart';
 import 'package:open_car_app/config/notification_settings.dart';
@@ -32,7 +35,8 @@ import 'package:open_car_app/transport/mqtt_transport.dart';
 /// it later (Doze, battery saver).
 const kStateCheckInterval = Duration(minutes: 15);
 
-const _taskName = 'last-known-state-check';
+/// Between the app and `StateCheckWorker.kt`.
+const _channel = MethodChannel('opencar/state_check');
 const _channelId = 'vehicle_alerts';
 const _channelName = 'Vehicle alerts';
 const _channelDescription =
@@ -248,28 +252,31 @@ class VehicleAlerts {
   }
 }
 
-/// Runs in WorkManager's background isolate, with the app closed or not.
+/// The worker's entry point: runs in a Flutter engine of its own, with only
+/// the preferences, secure storage and notifications plugins (not the BLE
+/// one, whose detach would drop the app's connection), then tells the worker
+/// it is done.
 @pragma('vm:entry-point')
-void stateCheckDispatcher() {
-  Workmanager().executeTask((task, _) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final alerts = VehicleAlerts();
-      await StateCheck(
-        vehicles: (await PairedVehicles.load()).vehicles,
-        definitions: kVehicleDefinitions,
-        notifying: await loadNotifyingVehicles(prefs),
-        secrets: const FlutterSecretStore(),
-        prefs: prefs,
-        read: readRetainedState,
-        post: alerts.show,
-      ).run();
-    } catch (e) {
-      dev.log('Check failed: $e', name: 'StateCheck');
-    }
-    // A failed check isn't retried: the next one comes anyway.
-    return true;
-  });
+Future<void> stateCheckMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final alerts = VehicleAlerts();
+    await StateCheck(
+      vehicles: (await PairedVehicles.load()).vehicles,
+      definitions: kVehicleDefinitions,
+      notifying: await loadNotifyingVehicles(prefs),
+      secrets: const FlutterSecretStore(),
+      prefs: prefs,
+      read: readRetainedState,
+      post: alerts.show,
+    ).run();
+  } catch (e) {
+    dev.log('Check failed: $e', name: 'StateCheck');
+  }
+  // A failed check isn't retried: the next one comes anyway.
+  await _channel.invokeMethod<void>('done');
 }
 
 /// Schedules the check while any vehicle notifies, and cancels it otherwise.
@@ -277,19 +284,7 @@ void stateCheckDispatcher() {
 Future<void> scheduleStateCheck({required bool any}) async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
   try {
-    final workmanager = Workmanager();
-    await workmanager.initialize(stateCheckDispatcher);
-    if (any) {
-      await workmanager.registerPeriodicTask(
-        _taskName,
-        _taskName,
-        frequency: kStateCheckInterval,
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      );
-    } else {
-      await workmanager.cancelByUniqueName(_taskName);
-    }
+    await _channel.invokeMethod<void>('schedule', {'enabled': any});
   } catch (e) {
     dev.log('Scheduling failed: $e', name: 'StateCheck');
   }

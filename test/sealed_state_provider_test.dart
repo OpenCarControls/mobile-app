@@ -36,7 +36,7 @@ class _Relay implements CarTransport, SealedStateSource {
   SealedStateKey deviceKey = _key;
 
   @override
-  TransportType get transportType => TransportType.mqtt;
+  TransportType transportType = TransportType.mqtt;
 
   @override
   Stream<DeviceToApp> get messages => _messages.stream;
@@ -88,6 +88,14 @@ class _Relay implements CarTransport, SealedStateSource {
   }
 }
 
+/// The enrollment, set by the test.
+class _Enrollment extends ClientKeyEnrollmentNotifier {
+  @override
+  ClientKeyEnrollment build() => ClientKeyEnrollment.idle;
+
+  void set(ClientKeyEnrollment value) => state = value;
+}
+
 class _MemoryStore implements SecretStore {
   final values = <String, String>{};
 
@@ -118,6 +126,8 @@ Future<void> _until(bool Function() condition) async {
   expect(condition(), isTrue);
 }
 
+var _overBluetooth = false;
+
 void main() {
   late _Relay relay;
   late _MemoryStore secrets;
@@ -127,6 +137,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     relay = _Relay();
+    if (_overBluetooth) relay.transportType = TransportType.ble;
     secrets = _MemoryStore();
     vehicle = PairedVehicleConfig(
       vehicleId: virtual_car.kPlatformName,
@@ -143,6 +154,7 @@ void main() {
         carTransportProvider.overrideWithValue(relay),
         secretStoreProvider.overrideWithValue(secrets),
         sealedStateClockProvider.overrideWithValue(() => _now),
+        clientKeyEnrollmentProvider.overrideWith(_Enrollment.new),
       ],
     );
     addTearDown(container.dispose);
@@ -239,4 +251,25 @@ void main() {
       await _until(() => basic().odometer == 700);
     },
   );
+
+  group('over Bluetooth', () {
+    setUpAll(() => _overBluetooth = true);
+    tearDownAll(() => _overBluetooth = false);
+
+    test('asks for the key only once the phone is enrolled', () async {
+      // Pairing again after a rotation: the device reports the new epoch
+      // before this phone is validated and enrolled.
+      relay.live(odometer: 50, epoch: 2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(relay.sent, isEmpty);
+
+      (container.read(clientKeyEnrollmentProvider.notifier) as _Enrollment).set(
+        ClientKeyEnrollment.enrolled,
+      );
+      relay.deviceKey = SealedStateKey(epoch: 2, key: List.filled(32, 2));
+      await _until(() => container.read(sealedStateProvider)?.epoch == 2);
+      expect(relay.sent.single.systemCommand.hasGetStateKey(), isTrue);
+      expect(relay.sent.single.sourceDeviceId, [1, 2, 3]);
+    });
+  });
 }

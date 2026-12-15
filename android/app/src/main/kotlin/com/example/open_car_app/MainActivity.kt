@@ -27,6 +27,19 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STATE_CHECK_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "schedule" -> {
+                        StateCheckWorker.schedule(
+                            applicationContext,
+                            call.argument<Boolean>("enabled") == true,
+                        )
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun pickTextFile(result: MethodChannel.Result) {
@@ -99,6 +112,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val FILES_CHANNEL = "opencar/files"
+        private const val STATE_CHECK_CHANNEL = "opencar/state_check"
         private const val PICK_TEXT_FILE = 0x0CA7
 
         // Far more than a certificate chain or key; anything bigger is the

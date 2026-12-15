@@ -32,7 +32,9 @@ final sealedStateClockProvider = Provider<DateTime Function()>(
 /// - Fetches the key (`GetStateKeyCommand`) whenever the device, on any live
 ///   link, reports a `state_key_epoch` other than the stored key's: after the
 ///   phone's key is enrolled, and after the device rotated its key because a
-///   phone was removed.
+///   phone was removed. Over Bluetooth it waits until this phone's key is
+///   enrolled (the device refuses the others), and asks again once it is:
+///   pairing again after a rotation doesn't change the epoch it reports.
 /// - Opens each retained state the transport passes on ([SealedStateSource])
 ///   and hands it to [VehicleStateNotifier.applyLastKnownState]. One sealed
 ///   with an unknown key is kept, and read again once the key is fetched.
@@ -42,12 +44,14 @@ final sealedStateClockProvider = Provider<DateTime Function()>(
 class SealedStateNotifier extends Notifier<SealedStateKey?> {
   int _generation = 0;
   bool _fetching = false;
+  bool _fetchAgain = false;
   Uint8List? _unopened;
 
   @override
   SealedStateKey? build() {
     final generation = ++_generation;
     _fetching = false;
+    _fetchAgain = false;
     _unopened = null;
     final vehicleKey = ref.watch(
       pairedVehicleProvider.select((v) => v?.storageKey),
@@ -69,6 +73,19 @@ class SealedStateNotifier extends Notifier<SealedStateKey?> {
       fireImmediately: true,
     );
 
+    // Over Bluetooth the device answers only once this phone's key is
+    // enrolled, which doesn't change the epoch it reports.
+    ref.listen(clientKeyEnrollmentProvider, (_, enrollment) {
+      if (enrollment != ClientKeyEnrollment.enrolled) return;
+      final snapshot = ref.read(vehicleStateProvider);
+      final epoch = snapshot.isStateLive
+          ? snapshot.system?.stateKeyEpoch
+          : null;
+      if (epoch != null && epoch != 0) {
+        unawaited(_ensureKey(vehicleKey, epoch, generation));
+      }
+    });
+
     if (transport is SealedStateSource) {
       final source = transport as SealedStateSource;
       final subscription = source.sealedStates.listen(
@@ -88,8 +105,21 @@ class SealedStateNotifier extends Notifier<SealedStateKey?> {
     if (unopened != null) await _read(unopened, generation);
   }
 
+  /// Whether the device would answer this phone now: over Bluetooth only
+  /// once its key is enrolled. A session on the LAN or the relay proves it.
+  bool get _mayAsk {
+    final type = ref.read(transportTypeProvider);
+    return !type.carriesSystemCommands ||
+        ref.read(clientKeyEnrollmentProvider) == ClientKeyEnrollment.enrolled;
+  }
+
   Future<void> _ensureKey(String vehicleKey, int epoch, int generation) async {
-    if (_fetching || generation != _generation) return;
+    if (generation != _generation || !_mayAsk) return;
+    if (_fetching) {
+      // Asked again (enrolled meanwhile) while a request is out.
+      _fetchAgain = true;
+      return;
+    }
     final stored =
         state ?? await ref.read(stateKeyStoreProvider).load(vehicleKey);
     if (generation != _generation || stored?.epoch == epoch) return;
@@ -111,7 +141,16 @@ class SealedStateNotifier extends Notifier<SealedStateKey?> {
       // Tried again on the device's next system state.
       dev.log('State key not fetched: $e', name: 'SealedState');
     } finally {
-      if (generation == _generation) _fetching = false;
+      if (generation == _generation) {
+        _fetching = false;
+        if (_fetchAgain) {
+          _fetchAgain = false;
+          final current = ref.read(vehicleStateProvider).system?.stateKeyEpoch;
+          if (current != null && current != 0 && state?.epoch != current) {
+            unawaited(_ensureKey(vehicleKey, current, generation));
+          }
+        }
+      }
     }
   }
 
