@@ -3,7 +3,7 @@ import 'dart:developer' as dev;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:open_car_app/config/mqtt_broker_config.g.dart';
+import 'package:open_car_app/config/debug_server_config.g.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';

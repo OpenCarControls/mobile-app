@@ -138,6 +138,7 @@ Future<(_MemoryStore, _FakePicker)> _pump(
 }
 
 Finder get _host => find.widgetWithText(TextField, 'Host');
+Finder get _username => find.widgetWithText(TextField, 'Username');
 
 Future<void> _back(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
@@ -168,6 +169,7 @@ void main() {
     final (store, picker) = await _pump(tester);
     picker.next = const PickedTextFile(name: 'ca.pem', text: '$_caPem\n');
     await tester.enterText(_host, 'broker.example.org');
+    await tester.enterText(_username, 'phone');
     await tester.tap(find.text('Choose file').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('ca.pem'), findsOneWidget);
@@ -192,6 +194,7 @@ void main() {
     picker.next = const PickedTextFile(name: 'ca.pem', text: _caPem);
     _probe.next = BrokerCertificateUntrusted(_selfSigned);
     await tester.enterText(_host, 'broker.test');
+    await tester.enterText(_username, 'phone');
     await tester.tap(find.text('Choose file').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
@@ -241,11 +244,11 @@ void main() {
     Future<void> enterBroker(WidgetTester tester) async {
       await tester.enterText(_host, 'broker.test');
       await tester.enterText(
-        find.widgetWithText(TextField, 'Username (optional)'),
+        find.widgetWithText(TextField, 'Username'),
         'phone',
       );
       await tester.enterText(
-        find.widgetWithText(TextField, 'Password (optional)'),
+        find.widgetWithText(TextField, 'Password'),
         'secret',
       );
       await tester.tap(find.text('Save'));
@@ -312,6 +315,7 @@ void main() {
         tester,
         saved: MqttBrokerSettings(
           url: 'mqtts://broker.test',
+          username: 'phone',
           pinnedKeySha256: _selfSigned.publicKeySha256,
         ),
       );
@@ -331,6 +335,7 @@ void main() {
         tester,
         saved: MqttBrokerSettings(
           url: 'mqtts://broker.test',
+          username: 'phone',
           pinnedKeySha256: old,
         ),
       );
@@ -351,6 +356,7 @@ void main() {
   ) async {
     final (store, _) = await _pump(tester);
     await tester.enterText(_host, 'broker.test');
+    await tester.enterText(_username, 'phone');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -362,5 +368,38 @@ void main() {
       await MqttBrokerStore(store).isDevicePending(_config.storageKey),
       isTrue,
     );
+  });
+
+  group('without a login', () {
+    testWidgets('warns before saving a public broker', (tester) async {
+      final (store, _) = await _pump(tester);
+      await tester.enterText(_host, 'broker.example.org');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save without a login?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(await MqttBrokerStore(store).load(_config.storageKey), isNull);
+
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save anyway'));
+      await tester.pumpAndSettle();
+      final saved = await MqttBrokerStore(store).load(_config.storageKey);
+      expect(saved?.username, '');
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
+    testWidgets('saves a private broker without asking', (tester) async {
+      final (store, _) = await _pump(tester);
+      await tester.enterText(_host, 'mqtt://192.168.0.10');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save without a login?'), findsNothing);
+      final saved = await MqttBrokerStore(store).load(_config.storageKey);
+      expect(saved?.url, 'mqtt://192.168.0.10');
+    });
   });
 }

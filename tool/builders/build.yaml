@@ -31,11 +31,11 @@ builders:
     auto_apply: root_package
     build_to: source
 
-  mqtt_config_builder:
+  debug_server_config_builder:
     import: "package:open_car_builders/builders.dart"
-    builder_factories: ["mqttConfigBuilder"]
+    builder_factories: ["debugServerConfigBuilder"]
     build_extensions:
-      "config.toml.example": ["lib/config/mqtt_broker_config.g.dart"]
+      "config.toml.example": ["lib/config/debug_server_config.g.dart"]
     auto_apply: root_package
     build_to: source
 

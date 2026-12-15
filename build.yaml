@@ -7,7 +7,6 @@ targets:
       - bin/**
       - tool/**
       - contracts/**
-      - certs/**
       - config.toml.example
       - config.toml
       - pubspec.yaml
@@ -22,7 +21,7 @@ targets:
         enabled: true
       open_car_builders|mqtt_relay_constants_builder:
         enabled: true
-      open_car_builders|mqtt_config_builder:
+      open_car_builders|debug_server_config_builder:
         enabled: true
       open_car_builders|proto_builder:
         enabled: true

@@ -30,15 +30,4 @@ void main() {
       throwsA(isA<TlsException>()),
     );
   });
-
-  test('a client certificate without a valid key is rejected', () {
-    expect(
-      () => mqttSecurityContext(
-        caPem: _caPem,
-        clientCertPem: _caPem,
-        clientKeyPem: 'not a key',
-      ),
-      throwsA(isA<TlsException>()),
-    );
-  });
 }

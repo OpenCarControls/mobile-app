@@ -18,7 +18,7 @@ Flutter mobile app for interacting with an ESP32-based car controller over BLE (
 
 1.  Open the repo in the provided dev container (Flutter, Android SDK, `protoc` and `protoc-gen-dart` are pre-installed). For a native Windows setup, see [Development setup](docs/development-setup.md).
 2.  Fetch the shared contracts submodule: `git submodule update --init`.
-3.  Create your local config: `cp config.toml.example config.toml` (gitignored). Its MQTT broker is only a debug default: the app's users set their broker per vehicle in Settings (see [MQTT relay](docs/mqtt-relay.md)).
+3.  Create your local config: `cp config.toml.example config.toml` (gitignored). It only holds the debug HTTP server: the MQTT broker is set per vehicle in Settings (see [MQTT relay](docs/mqtt-relay.md)).
 4.  Connect a phone over wireless debugging (steps in [Development setup](docs/development-setup.md#running-on-android-wireless-debugging)) and run:
 
     ```sh

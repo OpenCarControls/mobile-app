@@ -62,6 +62,5 @@ config.toml
 *.blend[0-9]
 
 
-# MQTT TLS certificates and keys (see docs/mqtt-tls.md)
+# Certificates and keys of older builds (mTLS, removed): kept out of git
 certs/*
-!certs/.gitkeep

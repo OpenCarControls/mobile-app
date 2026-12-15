@@ -46,8 +46,8 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
   /// The device logs in with its own username and password.
   bool _separateDeviceLogin = false;
 
-  /// Each certificate or key (PEM), empty when not set, and the name of the
-  /// file it was picked from on this screen.
+  /// Each certificate (PEM), empty when not set, and the name of the file it
+  /// was picked from on this screen.
   final _pem = {for (final kind in _PemKind.values) kind: ''};
   final _pemFile = <_PemKind, String>{};
 
@@ -116,10 +116,6 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
     _deviceUsername.text = settings?.deviceUsername ?? '';
     _devicePassword.text = settings?.devicePassword ?? '';
     _pem[_PemKind.ca] = settings?.caPem ?? '';
-    _pem[_PemKind.clientCert] = settings?.clientCertPem ?? '';
-    _pem[_PemKind.clientKey] = settings?.clientKeyPem ?? '';
-    _pem[_PemKind.deviceCert] = settings?.deviceClientCertPem ?? '';
-    _pem[_PemKind.deviceKey] = settings?.deviceClientKeyPem ?? '';
     _pemFile.clear();
     _saved = _entered;
   }
@@ -132,8 +128,8 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
     _host.text = text.substring(match.end);
   }
 
-  /// The settings as entered. Certificates only go with MQTTS: they stay on
-  /// the screen while MQTT is selected, but aren't saved. A CA replaces the
+  /// The settings as entered. The CA only goes with MQTTS: it stays on the
+  /// screen while MQTT is selected, but isn't saved. A CA replaces the
   /// accepted key.
   MqttBrokerSettings get _entered {
     String pem(_PemKind kind) => _tls ? _pem[kind]! : '';
@@ -144,13 +140,9 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       password: _password.text,
       caPem: ca,
       pinnedKeySha256: _tls && ca.isEmpty ? _pinned : '',
-      clientCertPem: pem(_PemKind.clientCert),
-      clientKeyPem: pem(_PemKind.clientKey),
       separateDeviceLogin: _separateDeviceLogin,
       deviceUsername: _separateDeviceLogin ? _deviceUsername.text.trim() : '',
       devicePassword: _separateDeviceLogin ? _devicePassword.text : '',
-      deviceClientCertPem: pem(_PemKind.deviceCert),
-      deviceClientKeyPem: pem(_PemKind.deviceKey),
     );
   }
 
@@ -197,12 +189,27 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
   });
 
   Future<void> _save() async {
+    // Neither a dialog nor the save should bring the keyboard back: it would
+    // cover the status the user reads right after saving.
+    FocusManager.instance.primaryFocus?.unfocus();
     final problem = _problem;
     if (problem != null) {
       setState(() => _error = problem);
       return;
     }
     var settings = _entered;
+    if (settings.withoutLogin && settings.address?.privateHost != true) {
+      final saveAnyway = await confirmSettingsAction(
+        context,
+        title: 'Save without a login?',
+        message:
+            'Without a login, anyone who reaches this broker can see when '
+            'the car is online and disrupt remote access. Use a login, and '
+            'an access rule per device on the broker.',
+        action: 'Save anyway',
+      );
+      if (!saveAnyway || !mounted) return;
+    }
     if (settings.trustMode != MqttBrokerTrustMode.none) {
       final checked = await _checkCertificate(settings);
       if (checked == null || !mounted) return;
@@ -367,9 +374,6 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
   @override
   Widget build(BuildContext context) {
     final stored = ref.watch(mqttBrokerSettingsProvider);
-    final debugDefault = stored.value == null
-        ? debugMqttBrokerSettings()
-        : null;
     final deviceKeyId = ref.watch(
       pairedVehicleProvider.select((v) => v?.deviceKeyId),
     );
@@ -448,18 +452,6 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
                 ),
               ),
             ),
-            if (debugDefault != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                child: Text(
-                  'Debug build: until you save one, the app uses '
-                  '${debugDefault.address ?? debugDefault.url} from '
-                  'config.toml.',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: tokens.textSecondary,
-                  ),
-                ),
-              ),
             const SettingsSectionTitle('Broker'),
             SettingsCard(
               children: [
@@ -487,8 +479,8 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
                   keyboard: TextInputType.url,
                   onChanged: _hostChanged,
                 ),
-                field(_username, 'Username (optional)'),
-                field(_password, 'Password (optional)', obscure: true),
+                field(_username, 'Username'),
+                field(_password, 'Password', obscure: true),
               ],
             ),
             if (_tls) ...[
@@ -540,9 +532,9 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
             SettingsCard(
               children: [
                 ExpansionTile(
-                  title: const Text('Device login and client certificates'),
+                  title: const Text('Device login'),
                   subtitle: const Text(
-                    'Only for a broker whose access rules need them.',
+                    'Only for a broker whose access rules need it.',
                   ),
                   shape: const Border(),
                   collapsedShape: const Border(),
@@ -558,19 +550,13 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
                           : (on) => setState(() => _separateDeviceLogin = on),
                     ),
                     if (_separateDeviceLogin) ...[
-                      field(_deviceUsername, "Device's username (optional)"),
+                      field(_deviceUsername, "Device's username"),
                       field(
                         _devicePassword,
-                        "Device's password (optional)",
+                        "Device's password",
                         obscure: true,
                       ),
                     ],
-                    if (_tls)
-                      for (final kind in _PemKind.clientKinds) pemRow(kind)
-                    else
-                      const ListTile(
-                        subtitle: Text('Client certificates need MQTTS.'),
-                      ),
                   ],
                 ),
               ],
@@ -727,13 +713,8 @@ class _StatusCard extends ConsumerWidget {
     }
   }
 
-  static String _deviceText(MqttBrokerState device) {
-    final connection = mqttBrokerConnectionText(device);
-    if (device.source == MqttBrokerSource.MQTT_BROKER_SOURCE_BUILT_IN) {
-      return '$connection It uses the broker built into its firmware.';
-    }
-    return connection;
-  }
+  static String _deviceText(MqttBrokerState device) =>
+      mqttBrokerConnectionText(device);
 }
 
 /// A broker certificate the phone doesn't trust, shown like a browser does
@@ -867,33 +848,14 @@ class _KeyIdRow extends StatelessWidget {
   }
 }
 
-/// The certificates and keys of a TLS broker.
+/// The certificates of a TLS broker.
 enum _PemKind {
   ca(
     title: 'CA certificate',
     helper:
         'Instead of trusting one certificate: your own CA, so a renewed '
         'broker certificate with a new key keeps working.',
-  ),
-  clientCert(
-    title: "This phone's certificate",
-    helper: "Only if the broker asks for this phone's certificate (mTLS).",
-  ),
-  clientKey(
-    title: "This phone's key",
-    helper: "Goes with this phone's certificate.",
-  ),
-  deviceCert(
-    title: "Device's certificate",
-    helper: "Only if the broker asks for the device's certificate (mTLS).",
-  ),
-  deviceKey(
-    title: "Device's key",
-    helper: "Goes with the device's certificate, without a password.",
   );
-
-  /// The mTLS certificates and keys, in the advanced section.
-  static const clientKinds = [clientCert, clientKey, deviceCert, deviceKey];
 
   const _PemKind({required this.title, required this.helper});
 
@@ -902,21 +864,13 @@ enum _PemKind {
 
   /// What is wrong with [pem] for this slot, or null.
   String? check(String pem) {
-    if (this == _PemKind.clientKey || this == _PemKind.deviceKey) {
-      if (_privateKeyPem.hasMatch(pem)) return null;
-      return "That file isn't a private key in PEM "
-          '(-----BEGIN PRIVATE KEY-----).';
-    }
     if (pem.contains('-----BEGIN CERTIFICATE-----')) return null;
     return "That file isn't a certificate in PEM "
         '(-----BEGIN CERTIFICATE-----).';
   }
 }
 
-/// PKCS#8, PKCS#1 (RSA) or SEC1 (EC), maybe encrypted.
-final _privateKeyPem = RegExp('-----BEGIN [A-Z ]*PRIVATE KEY-----');
-
-/// A certificate or key, picked from a file.
+/// A certificate, picked from a file.
 class _PemFileRow extends StatelessWidget {
   const _PemFileRow({
     required this.title,
