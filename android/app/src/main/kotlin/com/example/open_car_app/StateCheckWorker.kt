@@ -89,12 +89,17 @@ class StateCheckWorker(context: Context, params: WorkerParameters) :
         private const val ENTRYPOINT_LIBRARY =
             "package:open_car_app/background/state_check.dart"
         private const val ENTRYPOINT = "stateCheckMain"
-        private const val WORK_NAME = "last-known-state-check"
+        private const val WORK_NAME = "last-known-state-check-v2"
+
+        // The name the workmanager plugin's job had in earlier builds. Its
+        // worker class is gone, so it can only fail: cancelled for good.
+        private const val OLD_WORK_NAME = "last-known-state-check"
         private const val TIMEOUT_MS = 60_000L
 
         /** Schedules the check every 15 minutes with a network, or cancels it. */
         fun schedule(context: Context, enabled: Boolean) {
             val workManager = WorkManager.getInstance(context)
+            workManager.cancelUniqueWork(OLD_WORK_NAME)
             if (!enabled) {
                 workManager.cancelUniqueWork(WORK_NAME)
                 return
