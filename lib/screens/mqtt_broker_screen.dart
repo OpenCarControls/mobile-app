@@ -195,6 +195,18 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       return;
     }
     var settings = _entered;
+    if (settings.withoutLogin && settings.address?.privateHost != true) {
+      final saveAnyway = await confirmSettingsAction(
+        context,
+        title: 'Save without a login?',
+        message:
+            'Without a login, anyone who reaches this broker can see when '
+            'the car is online and disrupt remote access. Use a login, and '
+            'an access rule per device on the broker.',
+        action: 'Save anyway',
+      );
+      if (!saveAnyway || !mounted) return;
+    }
     if (settings.trustMode != MqttBrokerTrustMode.none) {
       final checked = await _checkCertificate(settings);
       if (checked == null || !mounted) return;
@@ -464,8 +476,8 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
                   keyboard: TextInputType.url,
                   onChanged: _hostChanged,
                 ),
-                field(_username, 'Username (optional)'),
-                field(_password, 'Password (optional)', obscure: true),
+                field(_username, 'Username'),
+                field(_password, 'Password', obscure: true),
               ],
             ),
             if (_tls) ...[
@@ -535,10 +547,10 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
                           : (on) => setState(() => _separateDeviceLogin = on),
                     ),
                     if (_separateDeviceLogin) ...[
-                      field(_deviceUsername, "Device's username (optional)"),
+                      field(_deviceUsername, "Device's username"),
                       field(
                         _devicePassword,
-                        "Device's password (optional)",
+                        "Device's password",
                         obscure: true,
                       ),
                     ],

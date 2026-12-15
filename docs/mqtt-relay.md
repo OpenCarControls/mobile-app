@@ -7,10 +7,16 @@ Away from the car (out of Bluetooth and Wi-Fi reach), the app reaches the device
 Each vehicle has its own broker settings, set in Settings > MQTT broker (`MqttBrokerScreen`), for this phone and the car's device at once:
 
 *   **Protocol and host:** MQTT (plain TCP, port 1883) or MQTTS (TLS, port 8883), and the host with an optional `:port`. They are stored as one URL, `mqtt://host[:port]` or `mqtts://host[:port]`.
-*   **Username and password:** optional. The device uses the same ones unless **Separate login for the device** (under Advanced) gives it its own, for a broker whose access rules tell the phone and the device apart.
+*   **Username and password:** the broker login. The device uses the same one unless **Separate login for the device** (under Advanced) gives it its own, for a broker whose access rules tell the phone and the device apart.
 *   **Certificate:** with MQTTS, how the broker's certificate is trusted (see [Trusting the broker](#trusting-the-broker)): the phone's certificate authorities, the broker's key accepted on this screen, or a CA certificate picked from a file (your own CA, so a renewed broker certificate with a new key keeps working).
 
 Client certificates (mTLS) aren't supported: neither the phone nor the device presents one, so a broker that requires them refuses both. A login keeps strangers off the broker, and the secure channel authenticates the phone and the device to each other.
+
+### Login and access rules
+
+The normal setup is a login on the broker plus an access rule per device: a vehicle's login may only publish and subscribe under `opencar/<device key ID>/#` (the screen shows the key ID). With Mosquitto, for example, `user <login>` followed by `topic readwrite opencar/<device key ID>/#` in the ACL file. The secure channel keeps the car's state and commands safe either way, but without a login anyone who reaches the broker can see when the car is online (its retained and periodic messages) and disrupt remote access (by publishing on its topics or taking its client ID).
+
+A broker without a login still works, and the device accepts one. **Save** then asks **Save without a login?** first (`MqttBrokerSettings.withoutLogin`: no username, or no device username with a separate device login), unless the host is a private address (`MqttBrokerAddress.privateHost`: `localhost`, `.local`, `.lan`, `.home.arpa`, `.ts.net`, and the private, loopback and CGNAT IPv4 ranges), where only the local network reaches it.
 
 The CA certificate is picked from a file (PEM) with the system file picker: `TextFilePicker` calls the `opencar/files` channel, which `MainActivity` answers with `ACTION_OPEN_DOCUMENT`. That grants access to the one file picked, so the app needs no storage permission, and it reads at most 64 KB.
 

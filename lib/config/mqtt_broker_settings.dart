@@ -49,13 +49,36 @@ class MqttBrokerAddress {
     return MqttBrokerAddress(host: uri.host, port: port, tls: tls);
   }
 
+  /// Whether [host] is on a private network: a private or Tailscale (CGNAT)
+  /// IPv4 address, a loopback, or a `.local`, `.lan`, `.home.arpa` or
+  /// `.ts.net` name. Only reachable by those who can reach that network.
+  bool get privateHost {
+    final name = host.toLowerCase();
+    if (name == 'localhost' ||
+        const ['.local', '.lan', '.home.arpa', '.ts.net'].any(name.endsWith)) {
+      return true;
+    }
+    final parts = name.split('.');
+    if (parts.length != 4) return false;
+    final bytes = [for (final part in parts) int.tryParse(part)];
+    if (bytes.any((b) => b == null || b < 0 || b > 255)) return false;
+    final [a, b, ...] = bytes.cast<int>();
+    return a == 10 ||
+        a == 127 ||
+        (a == 172 && b >= 16 && b < 32) ||
+        (a == 192 && b == 168) ||
+        (a == 100 && b >= 64 && b < 128);
+  }
+
   @override
   String toString() => '${tls ? 'mqtts' : 'mqtt'}://$host:$port';
 }
 
 /// A vehicle's broker settings, for this phone and the car's device. Only
-/// [url] is required: a broker without a password or TLS works, because the
-/// relay only carries end-to-end encrypted frames.
+/// [url] is required: a broker without a login or TLS works, because the
+/// relay only carries end-to-end encrypted frames. A login is still expected
+/// (see [withoutLogin]): without one, anyone who reaches the broker can see
+/// when the car is online and disrupt remote access.
 class MqttBrokerSettings {
   const MqttBrokerSettings({
     required this.url,
@@ -103,6 +126,11 @@ class MqttBrokerSettings {
     if (pinnedKeySha256.isNotEmpty) return MqttBrokerTrustMode.pinnedKey;
     return MqttBrokerTrustMode.publicAuthorities;
   }
+
+  /// Whether this phone or the device would connect without a username: the
+  /// broker can't tell them from anyone else then.
+  bool get withoutLogin =>
+      username.isEmpty || (separateDeviceLogin && deviceUsername.isEmpty);
 
   /// The username and password the device logs in with.
   ({String username, String password}) get deviceLogin => separateDeviceLogin

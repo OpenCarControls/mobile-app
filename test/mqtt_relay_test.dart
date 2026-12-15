@@ -180,9 +180,71 @@ void main() {
         expect(MqttBrokerAddress.tryParse(text), isNull, reason: text);
       }
     });
+
+    test('tells a private host from a public one', () {
+      for (final host in [
+        'localhost',
+        'broker.lan',
+        'mqtt.home.arpa',
+        'pi.local',
+        'box.tail1234.ts.net',
+        '10.0.0.2',
+        '127.0.0.1',
+        '172.16.4.1',
+        '172.31.255.1',
+        '192.168.1.5',
+        '100.64.0.1',
+      ]) {
+        expect(
+          MqttBrokerAddress.tryParse(host)?.privateHost,
+          isTrue,
+          reason: host,
+        );
+      }
+      for (final host in [
+        'broker.example.org',
+        'lan.example.org',
+        '8.8.8.8',
+        '172.32.0.1',
+        '192.169.0.1',
+        '100.128.0.1',
+      ]) {
+        expect(
+          MqttBrokerAddress.tryParse(host)?.privateHost,
+          isFalse,
+          reason: host,
+        );
+      }
+    });
   });
 
   group('broker settings', () {
+    test('without a login when either login is missing', () {
+      const url = 'mqtts://broker.example.org';
+      expect(const MqttBrokerSettings(url: url).withoutLogin, isTrue);
+      expect(
+        const MqttBrokerSettings(url: url, username: 'phone').withoutLogin,
+        isFalse,
+      );
+      expect(
+        const MqttBrokerSettings(
+          url: url,
+          username: 'phone',
+          separateDeviceLogin: true,
+        ).withoutLogin,
+        isTrue,
+      );
+      expect(
+        const MqttBrokerSettings(
+          url: url,
+          username: 'phone',
+          separateDeviceLogin: true,
+          deviceUsername: 'car',
+        ).withoutLogin,
+        isFalse,
+      );
+    });
+
     test('only need an address', () {
       expect(const MqttBrokerSettings(url: 'mqtt://broker.lan').problem, null);
     });
