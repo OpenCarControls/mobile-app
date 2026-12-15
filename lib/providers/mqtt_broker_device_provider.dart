@@ -79,8 +79,7 @@ class MqttBrokerDeviceSync {
 }
 
 /// Sends the broker settings saved on the phone to the car's device over
-/// Bluetooth (`SetMqttBrokerCommand`, then with `mqtts://` its client
-/// certificate), or clears them there when they were removed
+/// Bluetooth (`SetMqttBrokerCommand`), or clears them there when they were removed
 /// (`ClearMqttBrokerCommand`). The device only takes them from a phone
 /// validated in the car. When it can't be reached, they wait and go on the
 /// next connection where this phone is validated.
@@ -162,9 +161,9 @@ class MqttBrokerDeviceSyncNotifier extends Notifier<MqttBrokerDeviceSync> {
           SystemCommand(clearMqttBroker: ClearMqttBrokerCommand()),
         );
       } else {
-        final plan = mqttBrokerDeviceCommands(settings);
-        final commands = plan.commands;
-        if (commands == null) {
+        final plan = mqttBrokerDeviceCommand(settings);
+        final command = plan.command;
+        if (command == null) {
           await _store.setDevicePending(key, false);
           set(
             MqttBrokerDeviceSync(
@@ -175,13 +174,8 @@ class MqttBrokerDeviceSyncNotifier extends Notifier<MqttBrokerDeviceSync> {
           return;
         }
         await vehicleState.sendSystemCommand(
-          SystemCommand(setMqttBroker: commands.broker),
+          SystemCommand(setMqttBroker: command),
         );
-        if (commands.certificate case final certificate?) {
-          await vehicleState.sendSystemCommand(
-            SystemCommand(setMqttClientCertificate: certificate),
-          );
-        }
       }
       await _store.setDevicePending(key, false);
       set(const MqttBrokerDeviceSync(MqttBrokerDeviceSyncStatus.sent));

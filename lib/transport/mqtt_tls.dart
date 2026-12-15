@@ -9,24 +9,13 @@ import 'package:cryptography/dart.dart';
 /// no authority at all: the connection checks the broker's key itself, with
 /// [pinnedKeyCheck] as `onBadCertificate`. Otherwise it trusts the phone's
 /// usual certificate authorities (a hosted broker with a public certificate).
-/// With [clientCertPem] and [clientKeyPem] the app also presents its own
-/// certificate (mTLS). All PEM.
+/// [caPem] is PEM. The app presents no certificate of its own (no mTLS).
 ///
-/// Throws a [TlsException] when a PEM doesn't parse or the key doesn't match.
-SecurityContext mqttSecurityContext({
-  String caPem = '',
-  bool pinned = false,
-  String clientCertPem = '',
-  String clientKeyPem = '',
-}) {
+/// Throws a [TlsException] when the CA doesn't parse.
+SecurityContext mqttSecurityContext({String caPem = '', bool pinned = false}) {
   final context = SecurityContext(withTrustedRoots: caPem.isEmpty && !pinned);
   if (caPem.isNotEmpty) {
     context.setTrustedCertificatesBytes(utf8.encode(caPem));
-  }
-  if (clientCertPem.isNotEmpty) {
-    context
-      ..useCertificateChainBytes(utf8.encode(clientCertPem))
-      ..usePrivateKeyBytes(utf8.encode(clientKeyPem));
   }
   return context;
 }
@@ -50,16 +39,6 @@ List<Uint8List> pemBlocks(String pem, {String label = 'CERTIFICATE'}) {
     '-----BEGIN $label-----([A-Za-z0-9+/=\\s]*)-----END $label-----',
   );
   return [for (final match in block.allMatches(pem)) ?_base64(match.group(1)!)];
-}
-
-/// The DER of the first private key in [pem] (PKCS#8, PKCS#1 or SEC1), or
-/// null. An encrypted key isn't decoded: the device can't use it.
-Uint8List? privateKeyDer(String pem) {
-  final block = RegExp(
-    '-----BEGIN ((?:RSA |EC )?PRIVATE KEY)-----([A-Za-z0-9+/=\\s]*)'
-    r'-----END \1-----',
-  ).firstMatch(pem);
-  return block == null ? null : _base64(block.group(2)!);
 }
 
 Uint8List? _base64(String body) {

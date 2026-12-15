@@ -1,6 +1,6 @@
 /// The broker settings as the car's device takes them over Bluetooth
-/// (`SetMqttBrokerCommand`, `SetMqttClientCertificateCommand`), and what the
-/// device reports back (`SystemState.mqtt_broker`). Pure Dart.
+/// (`SetMqttBrokerCommand`), and what the device reports back
+/// (`SystemState.mqtt_broker`). Pure Dart.
 library;
 
 import 'dart:convert';
@@ -10,25 +10,17 @@ import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/transport/mqtt_relay_constants.g.dart';
 import 'package:open_car_app/transport/mqtt_tls.dart';
 
-/// The commands that give the device [settings]: the broker, then with
-/// `mqtts://` its client certificate (empty when it has none, which removes
-/// one set before).
-typedef MqttBrokerDeviceCommands = ({
-  SetMqttBrokerCommand broker,
-  SetMqttClientCertificateCommand? certificate,
-});
-
-/// The device's commands for some settings, or why it can't take them.
+/// The device's command for some settings, or why it can't take them.
 typedef MqttBrokerDevicePlan = ({
-  MqttBrokerDeviceCommands? commands,
+  SetMqttBrokerCommand? command,
   String? problem,
 });
 
-/// Builds the device's commands for [settings], or says in words why the
+/// Builds the device's command for [settings], or says in words why the
 /// device can't take them.
-MqttBrokerDevicePlan mqttBrokerDeviceCommands(MqttBrokerSettings settings) {
+MqttBrokerDevicePlan mqttBrokerDeviceCommand(MqttBrokerSettings settings) {
   MqttBrokerDevicePlan refuse(String problem) =>
-      (commands: null, problem: problem);
+      (command: null, problem: problem);
 
   final problem = settings.problem;
   if (problem != null) return refuse(problem);
@@ -53,7 +45,7 @@ MqttBrokerDevicePlan mqttBrokerDeviceCommands(MqttBrokerSettings settings) {
   );
   switch (settings.trustMode) {
     case MqttBrokerTrustMode.none:
-      return (commands: (broker: broker, certificate: null), problem: null);
+      break;
     case MqttBrokerTrustMode.publicAuthorities:
       broker.trust = MqttBrokerTrust(publicRoots: MqttPublicRoots());
     case MqttBrokerTrustMode.ca:
@@ -75,28 +67,7 @@ MqttBrokerDevicePlan mqttBrokerDeviceCommands(MqttBrokerSettings settings) {
       broker.trust = MqttBrokerTrust(pinnedPublicKeySha256: pin);
   }
 
-  final certificate = SetMqttClientCertificateCommand();
-  if (settings.deviceClientCertPem.isNotEmpty) {
-    final certificates = pemBlocks(settings.deviceClientCertPem);
-    final key = privateKeyDer(settings.deviceClientKeyPem);
-    if (certificates.isEmpty) {
-      return refuse("The device's certificate can't be read.");
-    }
-    if (key == null) {
-      return refuse(
-        "The device's key can't be read. It must be a PEM private key "
-        'without a password.',
-      );
-    }
-    if (certificates.first.length > kMqttBrokerMaxClientCertificateBytes ||
-        key.length > kMqttBrokerMaxClientPrivateKeyBytes) {
-      return refuse("The device's certificate or key is too large for it.");
-    }
-    certificate
-      ..certificateDer = certificates.first
-      ..privateKeyDer = key;
-  }
-  return (commands: (broker: broker, certificate: certificate), problem: null);
+  return (command: broker, problem: null);
 }
 
 int _utf8Length(String text) => utf8.encode(text).length;
@@ -157,7 +128,8 @@ String mqttBrokerConnectionText(MqttBrokerState state) {
       return "The device doesn't trust the broker's certificate.";
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_TLS_FAILED:
       return 'The secure connection failed: no cipher in common, or the '
-          'broker wants a client certificate.';
+          'broker wants a client certificate, which the device no longer '
+          'supports.';
     case MqttBrokerConnection.MQTT_BROKER_CONNECTION_OUT_OF_MEMORY:
       return 'The device ran out of memory for the secure connection. It '
           'tries again, and restarts if that keeps failing.';
@@ -184,14 +156,9 @@ String mqttBrokerRefusalText(MqttBrokerRefusalReason reason) {
     case MqttBrokerRefusalReason.MQTT_BROKER_REFUSAL_REASON_INVALID_TRUST:
       return "The device refused how the broker's certificate is trusted.";
     case MqttBrokerRefusalReason.MQTT_BROKER_REFUSAL_REASON_INVALID_CERTIFICATE:
-      return "The device can't read the CA or its own certificate.";
+      return "The device can't read the CA certificate.";
     case MqttBrokerRefusalReason.MQTT_BROKER_REFUSAL_REASON_INVALID_PINNED_KEY:
       return "The device refused the broker's trusted key.";
-    case MqttBrokerRefusalReason.MQTT_BROKER_REFUSAL_REASON_INVALID_PRIVATE_KEY:
-      return "The device can't use its key: it doesn't parse or doesn't "
-          'match its certificate.';
-    case MqttBrokerRefusalReason.MQTT_BROKER_REFUSAL_REASON_NO_TLS_BROKER:
-      return 'A client certificate needs an MQTTS (TLS) broker.';
     case MqttBrokerRefusalReason.MQTT_BROKER_REFUSAL_REASON_INVALID_LOGIN:
       return 'The username or password is too long for the device.';
     case MqttBrokerRefusalReason.MQTT_BROKER_REFUSAL_REASON_STORAGE_FAILED:

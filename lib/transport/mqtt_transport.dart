@@ -208,8 +208,6 @@ class Mqtt5RelayClient implements MqttRelayClient {
           ..securityContext = mqttSecurityContext(
             caPem: _settings.caPem,
             pinned: pin != null,
-            clientCertPem: _settings.clientCertPem,
-            clientKeyPem: _settings.clientKeyPem,
           );
         // A self-signed broker the user accepted: its key is checked, and a
         // changed key fails the handshake, before the login is sent.

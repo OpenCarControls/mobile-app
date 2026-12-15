@@ -181,11 +181,9 @@ void main() {
       expect(certificatePublicKeySha256Hex(Uint8List.fromList([1, 2])), null);
     });
 
-    test('reads PEM certificates and keys', () {
+    test('reads PEM certificates', () {
       expect(pemBlocks('$_certPem$_certPem'), [_certDer, _certDer]);
       expect(pemBlocks('not a certificate'), isEmpty);
-      expect(privateKeyDer(_keyPem), _keyDer);
-      expect(privateKeyDer(_pem('ENCRYPTED PRIVATE KEY', _keyDer)), isNull);
     });
 
     test('a pinned key accepts only its certificate', () {
@@ -229,18 +227,40 @@ void main() {
         username: 'phone',
         password: 'p',
         pinnedKeySha256: _certKeySha256,
-        clientCertPem: _certPem,
-        clientKeyPem: _keyPem,
         separateDeviceLogin: true,
         deviceUsername: 'car',
         devicePassword: 'd',
-        deviceClientCertPem: _certPem,
-        deviceClientKeyPem: _keyPem,
       );
       final json = jsonDecode(jsonEncode(settings.toJson()));
       expect(MqttBrokerSettings.fromJson(json), settings);
       expect(settings.trustMode, MqttBrokerTrustMode.pinnedKey);
       expect(settings.deviceLogin, (username: 'car', password: 'd'));
+    });
+
+    test('settings saved with client certificates load without them, and are '
+        'saved again without the keys', () async {
+      final store = _MemoryStore();
+      const key = 'vehicle';
+      store.values['mqtt_broker.$key'] = jsonEncode({
+        'url': 'mqtts://broker.test',
+        'username': 'phone',
+        'password': 'p',
+        'clientCertPem': _certPem,
+        'clientKeyPem': _keyPem,
+        'deviceClientCertPem': _certPem,
+        'deviceClientKeyPem': _keyPem,
+      });
+      final brokers = MqttBrokerStore(store);
+      const expected = MqttBrokerSettings(
+        url: 'mqtts://broker.test',
+        username: 'phone',
+        password: 'p',
+      );
+      expect(await brokers.load(key), expected);
+      final saved = store.values['mqtt_broker.$key']!;
+      expect(saved, isNot(contains('PRIVATE KEY')));
+      expect(MqttBrokerSettings.fromJson(jsonDecode(saved)), expected);
+      expect(await brokers.load(key), expected);
     });
 
     test('refuses a pin with a CA or without TLS', () {
@@ -269,22 +289,17 @@ void main() {
     });
   });
 
-  group('mqttBrokerDeviceCommands', () {
+  group('mqttBrokerDeviceCommand', () {
     SetMqttBrokerCommand broker(MqttBrokerSettings settings) =>
-        mqttBrokerDeviceCommands(settings).commands!.broker;
+        mqttBrokerDeviceCommand(settings).command!;
 
     test('a public broker: the firmware roots, and the phone login', () {
-      final plan = mqttBrokerDeviceCommands(_tlsBroker);
-      final command = plan.commands!.broker;
+      final command = broker(_tlsBroker);
       expect(command.url, 'mqtts://broker.test');
       expect(command.username, 'phone');
       expect(command.hasPassword(), isTrue);
       expect(command.password, 'secret');
       expect(command.trust.hasPublicRoots(), isTrue);
-      // No client certificate: removes one set before.
-      final certificate = plan.commands!.certificate!;
-      expect(certificate.certificateDer, isEmpty);
-      expect(certificate.privateKeyDer, isEmpty);
     });
 
     test('an accepted key: the same pin as the phone', () {
@@ -302,42 +317,37 @@ void main() {
       expect(command.trust.caCertificateDer, _certDer);
     });
 
-    test('plain MQTT: no trust and no certificate', () {
-      final plan = mqttBrokerDeviceCommands(
+    test('plain MQTT: no trust', () {
+      final command = broker(
         const MqttBrokerSettings(url: 'mqtt://broker.lan'),
       );
-      expect(plan.commands!.broker.hasTrust(), isFalse);
-      expect(plan.commands!.certificate, isNull);
+      expect(command.hasTrust(), isFalse);
     });
 
-    test("the device's own login and certificate", () {
-      final plan = mqttBrokerDeviceCommands(
-        MqttBrokerSettings(
+    test("the device's own login", () {
+      final command = broker(
+        const MqttBrokerSettings(
           url: 'mqtts://broker.test',
           username: 'phone',
           password: 'secret',
           separateDeviceLogin: true,
           deviceUsername: 'car',
-          deviceClientCertPem: _certPem,
-          deviceClientKeyPem: _keyPem,
         ),
       );
-      expect(plan.commands!.broker.username, 'car');
+      expect(command.username, 'car');
       // Set and empty: the device has no password.
-      expect(plan.commands!.broker.hasPassword(), isTrue);
-      expect(plan.commands!.broker.password, '');
-      expect(plan.commands!.certificate!.certificateDer, _certDer);
-      expect(plan.commands!.certificate!.privateKeyDer, _keyDer);
+      expect(command.hasPassword(), isTrue);
+      expect(command.password, '');
     });
 
     test('refuses what the device would refuse', () {
-      final plan = mqttBrokerDeviceCommands(
+      final plan = mqttBrokerDeviceCommand(
         MqttBrokerSettings(
           url: 'mqtts://broker.test',
           username: 'u' * (kMqttBrokerMaxUsernameBytes + 1),
         ),
       );
-      expect(plan.commands, isNull);
+      expect(plan.command, isNull);
       expect(plan.problem, contains('too long'));
     });
   });
@@ -390,7 +400,6 @@ void main() {
 
       expect(device.commands.map((c) => c.whichAction()), [
         SystemCommand_Action.setMqttBroker,
-        SystemCommand_Action.setMqttClientCertificate,
       ]);
       expect(device.commands.first.setMqttBroker.password, 'secret');
       expect(

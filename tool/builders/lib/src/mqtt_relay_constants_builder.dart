@@ -86,12 +86,6 @@ class MqttRelayConstantsBuilder implements Builder {
       'kMqttBrokerMaxUsernameBytes': limit('max_username_bytes'),
       'kMqttBrokerMaxPasswordBytes': limit('max_password_bytes'),
       'kMqttBrokerMaxCaCertificateBytes': limit('max_ca_certificate_bytes'),
-      'kMqttBrokerMaxClientCertificateBytes': limit(
-        'max_client_certificate_bytes',
-      ),
-      'kMqttBrokerMaxClientPrivateKeyBytes': limit(
-        'max_client_private_key_bytes',
-      ),
       'kMqttBrokerPinnedPublicKeyBytes': limit('pinned_public_key_bytes'),
     };
     final roots = broker['public_roots'];

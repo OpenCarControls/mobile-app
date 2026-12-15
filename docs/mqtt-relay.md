@@ -9,15 +9,16 @@ Each vehicle has its own broker settings, set in Settings > MQTT broker (`MqttBr
 *   **Protocol and host:** MQTT (plain TCP, port 1883) or MQTTS (TLS, port 8883), and the host with an optional `:port`. They are stored as one URL, `mqtt://host[:port]` or `mqtts://host[:port]`.
 *   **Username and password:** optional. The device uses the same ones unless **Separate login for the device** (under Advanced) gives it its own, for a broker whose access rules tell the phone and the device apart.
 *   **Certificate:** with MQTTS, how the broker's certificate is trusted (see [Trusting the broker](#trusting-the-broker)): the phone's certificate authorities, the broker's key accepted on this screen, or a CA certificate picked from a file (your own CA, so a renewed broker certificate with a new key keeps working).
-*   **Client certificates (Advanced):** with MQTTS, for a broker that asks for client certificates (mTLS): this phone's certificate and key, and the device's. Each pair is both or neither. Most brokers only need a username and password.
 
-The certificates and keys are picked from files (PEM) with the system file picker: `TextFilePicker` calls the `opencar/files` channel, which `MainActivity` answers with `ACTION_OPEN_DOCUMENT`. That grants access to the one file picked, so the app needs no storage permission, and it reads at most 64 KB.
+Client certificates (mTLS) aren't supported: neither the phone nor the device presents one, so a broker that requires them refuses both. A login keeps strangers off the broker, and the secure channel authenticates the phone and the device to each other. Settings saved by older builds with client certificates load without them, and are saved again at once so their keys don't stay on the phone (`MqttBrokerStore.load`).
+
+The CA certificate is picked from a file (PEM) with the system file picker: `TextFilePicker` calls the `opencar/files` channel, which `MainActivity` answers with `ACTION_OPEN_DOCUMENT`. That grants access to the one file picked, so the app needs no storage permission, and it reads at most 64 KB.
 
 `MqttBrokerSettings.problem` checks them before saving. They are kept in secure storage (`MqttBrokerStore` on the `SecretStore`, Android Keystore-backed), never in `SharedPreferences`, and deleted when the vehicle is unpaired.
 
 The screen also shows the device key ID and this phone's client key ID, for the broker's access rules: everything happens under `opencar/<device key ID>/`. The device connects with its key ID as MQTT client ID, the phone with its client key ID and a random suffix, new for each connection.
 
-**Debug builds:** a vehicle without settings uses `[broker]` from `config.toml` (`mqtt_broker_config.g.dart`, see [Code generation](code-generation.md)), unless its host is still the example's placeholder. Release builds have no compiled-in broker. It is never sent to the device, which has its own built-in broker in development builds.
+No broker is compiled in, in debug builds either: like the device, which only takes its broker over Bluetooth, a vehicle has no relay until one is set on this screen.
 
 ## Trusting the broker
 
@@ -35,7 +36,7 @@ The app never connects without verifying the certificate.
 
 ## The device's settings
 
-Saving sends the settings to the device over Bluetooth (`mqttBrokerDeviceSyncProvider` in `lib/providers/mqtt_broker_device_provider.dart`): `SetMqttBrokerCommand` with the URL, the device's login and its trust (`public_roots`, the pinned key, or the CA as DER), then with MQTTS `SetMqttClientCertificateCommand` (empty when the device has no certificate, which removes one set before). **Remove** sends `ClearMqttBrokerCommand`. `mqttBrokerDeviceCommands` in `lib/config/mqtt_broker_device.dart` builds them, and refuses what the device would refuse (the limits are `[mqtt.broker_settings]` in the contracts' `transport.toml`).
+Saving sends the settings to the device over Bluetooth (`mqttBrokerDeviceSyncProvider` in `lib/providers/mqtt_broker_device_provider.dart`): `SetMqttBrokerCommand` with the URL, the device's login and its trust (`public_roots`, the pinned key, or the CA as DER). **Remove** sends `ClearMqttBrokerCommand`. `mqttBrokerDeviceCommand` in `lib/config/mqtt_broker_device.dart` builds it, and refuses what the device would refuse (the limits are `[mqtt.broker_settings]` in the contracts' `transport.toml`).
 
 The device only takes them over Bluetooth from a phone validated in the car. When that isn't the case, they wait: the vehicle is marked in the `MqttBrokerStore` (`isDevicePending`), the screen says the device still has its old settings, and they are sent on the next connection where this phone is validated (the provider is listened to from `AppEntryRouter`). A refusal (for example `mqtt://` on a device with LTE) is shown with its reason and isn't sent again until the settings change; **Send to device** isn't offered after one either. When the device reports that it needs TLS (`tls_required`, a device with LTE), the screen refuses MQTT for the phone too, since the phone would use the same plain connection over mobile data.
 
@@ -78,8 +79,8 @@ The energy stores give every platform two rules (`energyNotificationRules`): cha
 |---|---|
 | `brokerUnreachable` | The broker doesn't answer: wrong address, no internet, broker down. |
 | `brokerRefused` | The broker refused the username and password, or this client. |
-| `brokerCertificateRejected` | The TLS handshake failed: the broker's certificate isn't trusted, doesn't name the host or doesn't have the key the user accepted, or the broker refused the phone's certificate. Nothing was sent to the broker. |
-| `certificatesInvalid` | A PEM in the settings doesn't parse. |
+| `brokerCertificateRejected` | The TLS handshake failed: the broker's certificate isn't trusted, doesn't name the host or doesn't have the key the user accepted, or the broker wants a client certificate. Nothing was sent to the broker. |
+| `certificatesInvalid` | The CA certificate in the settings doesn't parse. |
 | `deviceNotAnswering` | The handshake timed out, or nothing came from the device for `receive_timeout_ms`. The device may be offline or asleep. A device that no longer knows this phone's key (removed, or erased) stays silent too, so the message also says to connect over Bluetooth. |
 
 ## The device's side

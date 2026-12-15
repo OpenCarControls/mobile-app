@@ -63,13 +63,9 @@ class MqttBrokerSettings {
     this.password = '',
     this.caPem = '',
     this.pinnedKeySha256 = '',
-    this.clientCertPem = '',
-    this.clientKeyPem = '',
     this.separateDeviceLogin = false,
     this.deviceUsername = '',
     this.devicePassword = '',
-    this.deviceClientCertPem = '',
-    this.deviceClientKeyPem = '',
   });
 
   /// `mqtt://host[:port]` or `mqtts://host[:port]`.
@@ -91,22 +87,12 @@ class MqttBrokerSettings {
   /// authorities, and the device the public roots its firmware ships with.
   final String pinnedKeySha256;
 
-  /// With `mqtts://`, this phone's certificate and key (PEM), for a broker
-  /// that asks for one (mTLS). Both or neither.
-  final String clientCertPem;
-  final String clientKeyPem;
-
   /// Whether the device logs in with its own [deviceUsername] and
   /// [devicePassword], for a broker whose access rules tell the phone and the
   /// device apart. Otherwise it uses the phone's.
   final bool separateDeviceLogin;
   final String deviceUsername;
   final String devicePassword;
-
-  /// With `mqtts://`, the device's certificate and key (PEM) for mTLS. Both or
-  /// neither.
-  final String deviceClientCertPem;
-  final String deviceClientKeyPem;
 
   MqttBrokerAddress? get address => MqttBrokerAddress.tryParse(url);
 
@@ -138,20 +124,7 @@ class MqttBrokerSettings {
         deviceUsername.isEmpty) {
       return "The device's password needs a username.";
     }
-    if ((clientCertPem.isEmpty) != (clientKeyPem.isEmpty)) {
-      return 'A client certificate needs its key, and a key its certificate.';
-    }
-    if ((deviceClientCertPem.isEmpty) != (deviceClientKeyPem.isEmpty)) {
-      return "The device's certificate needs its key, and its key the "
-          'certificate.';
-    }
-    final certificates = [
-      caPem,
-      pinnedKeySha256,
-      clientCertPem,
-      deviceClientCertPem,
-    ];
-    if (!address.tls && certificates.any((c) => c.isNotEmpty)) {
+    if (!address.tls && (caPem.isNotEmpty || pinnedKeySha256.isNotEmpty)) {
       return 'Certificates need TLS: use an mqtts:// address.';
     }
     if (caPem.isNotEmpty && pinnedKeySha256.isNotEmpty) {
@@ -171,13 +144,9 @@ class MqttBrokerSettings {
     password: password,
     caPem: caPem,
     pinnedKeySha256: pinnedKeySha256 ?? this.pinnedKeySha256,
-    clientCertPem: clientCertPem,
-    clientKeyPem: clientKeyPem,
     separateDeviceLogin: separateDeviceLogin,
     deviceUsername: deviceUsername,
     devicePassword: devicePassword,
-    deviceClientCertPem: deviceClientCertPem,
-    deviceClientKeyPem: deviceClientKeyPem,
   );
 
   Map<String, Object> toJson() => {
@@ -186,16 +155,22 @@ class MqttBrokerSettings {
     if (password.isNotEmpty) 'password': password,
     if (caPem.isNotEmpty) 'caPem': caPem,
     if (pinnedKeySha256.isNotEmpty) 'pinnedKeySha256': pinnedKeySha256,
-    if (clientCertPem.isNotEmpty) 'clientCertPem': clientCertPem,
-    if (clientKeyPem.isNotEmpty) 'clientKeyPem': clientKeyPem,
     if (separateDeviceLogin) 'separateDeviceLogin': true,
     if (deviceUsername.isNotEmpty) 'deviceUsername': deviceUsername,
     if (devicePassword.isNotEmpty) 'devicePassword': devicePassword,
-    if (deviceClientCertPem.isNotEmpty)
-      'deviceClientCertPem': deviceClientCertPem,
-    if (deviceClientKeyPem.isNotEmpty) 'deviceClientKeyPem': deviceClientKeyPem,
   };
 
+  /// The keys older builds saved for client certificates (mTLS, removed):
+  /// [fromJson] ignores them.
+  static const removedJsonKeys = [
+    'clientCertPem',
+    'clientKeyPem',
+    'deviceClientCertPem',
+    'deviceClientKeyPem',
+  ];
+
+  /// Reads saved settings. Those saved by older builds load too, without
+  /// their client certificates ([removedJsonKeys]).
   static MqttBrokerSettings? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final url = json['url'];
@@ -210,13 +185,9 @@ class MqttBrokerSettings {
       password: text('password'),
       caPem: text('caPem'),
       pinnedKeySha256: text('pinnedKeySha256'),
-      clientCertPem: text('clientCertPem'),
-      clientKeyPem: text('clientKeyPem'),
       separateDeviceLogin: json['separateDeviceLogin'] == true,
       deviceUsername: text('deviceUsername'),
       devicePassword: text('devicePassword'),
-      deviceClientCertPem: text('deviceClientCertPem'),
-      deviceClientKeyPem: text('deviceClientKeyPem'),
     );
   }
 
@@ -226,13 +197,9 @@ class MqttBrokerSettings {
     password,
     caPem,
     pinnedKeySha256,
-    clientCertPem,
-    clientKeyPem,
     separateDeviceLogin,
     deviceUsername,
     devicePassword,
-    deviceClientCertPem,
-    deviceClientKeyPem,
   ];
 
   @override
@@ -268,8 +235,7 @@ enum MqttBrokerTrustMode {
 }
 
 /// Keeps each vehicle's [MqttBrokerSettings] in the [SecretStore], since
-/// they hold the broker's password and maybe a private key. Never in
-/// `SharedPreferences`.
+/// they hold the broker's password. Never in `SharedPreferences`.
 class MqttBrokerStore {
   const MqttBrokerStore(this._store);
 
@@ -279,15 +245,24 @@ class MqttBrokerStore {
       'mqtt_broker.$vehicleStorageKey';
 
   /// The vehicle's settings, or null when none are stored or they can't be
-  /// read.
+  /// read. Settings an older build saved with client certificates are saved
+  /// again without them, so their private keys don't stay on the phone.
   Future<MqttBrokerSettings?> load(String vehicleStorageKey) async {
     final raw = await _store.read(_key(vehicleStorageKey));
     if (raw == null || raw.isEmpty) return null;
+    final Object? json;
     try {
-      return MqttBrokerSettings.fromJson(jsonDecode(raw));
+      json = jsonDecode(raw);
     } on FormatException {
       return null;
     }
+    final settings = MqttBrokerSettings.fromJson(json);
+    if (settings != null &&
+        json is Map &&
+        MqttBrokerSettings.removedJsonKeys.any(json.containsKey)) {
+      await save(vehicleStorageKey, settings);
+    }
+    return settings;
   }
 
   Future<void> save(String vehicleStorageKey, MqttBrokerSettings settings) =>

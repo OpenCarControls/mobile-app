@@ -22,7 +22,6 @@ import 'package:open_car_app/config/notification_settings.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/models/vehicle_notifications.dart';
-import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/secure/client_key.dart';
@@ -151,8 +150,7 @@ class StateCheck {
       return;
     }
     final key = vehicle.storageKey;
-    final broker =
-        await MqttBrokerStore(secrets).load(key) ?? debugMqttBrokerSettings();
+    final broker = await MqttBrokerStore(secrets).load(key);
     final stateKey = await StateKeyStore(secrets).load(key);
     if (broker == null || stateKey == null) return;
 

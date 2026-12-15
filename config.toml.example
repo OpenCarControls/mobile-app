@@ -1,25 +1,9 @@
 # App configuration — copy to config.toml and fill in real values.
 # config.toml is gitignored; this example is committed as the template.
 
-# Debug builds only: the MQTT broker a vehicle uses until one is set in
-# Settings > MQTT broker (release builds use none). Ignored while `host` is the
-# example's. The relay is end-to-end encrypted, so TLS only protects the
-# broker's password. See docs/mqtt-relay.md.
-[broker]
-host     = "your-broker.example.com"
-port     = 1883   # 8883 for TLS
-username = "your_username"
-password = "your_password"
-
-# TLS: the broker's certificate must chain to ca_cert_file and name `host`.
-tls       = false
-# "basic": username and password (inside TLS with tls = true).
-# "mtls": this phone's certificate and key below, no password; needs tls = true.
-auth_mode = "basic"
-# PEM files under certs/ (gitignored), compiled into the app.
-ca_cert_file     = "certs/ca.pem"
-client_cert_file = "certs/phone.pem"
-client_key_file  = "certs/phone.key"
+# The MQTT broker isn't set here: each vehicle's is set in the app, under
+# Settings > MQTT broker, and sent to the car's device over Bluetooth. See
+# docs/mqtt-relay.md.
 
 [debug_server]
 # HTTP server on the device used for debug/testing in place of BLE.

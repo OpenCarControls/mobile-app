@@ -197,13 +197,6 @@ void main() {
         contains('username'),
       );
       expect(
-        const MqttBrokerSettings(
-          url: 'mqtts://broker.lan',
-          clientCertPem: 'cert',
-        ).problem,
-        contains('key'),
-      );
-      expect(
         const MqttBrokerSettings(url: 'mqtt://broker.lan', caPem: 'ca').problem,
         contains('mqtts://'),
       );

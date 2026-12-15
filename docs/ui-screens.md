@@ -106,7 +106,7 @@ With MQTTS, a **Certificate** card says how the broker's certificate is trusted:
 
 A **Status** card shows the relay's status on this phone, what the device reports about its broker (connected, unreachable, certificate not trusted, login refused…, or that it needs a Bluetooth connection to show it), and whether the device still has to get the settings, refused them, or has other ones, with **Send to device** over Bluetooth (not after a refusal). When the device reports it needs TLS (LTE), MQTT is refused for the phone too.
 
-An **Advanced** card, collapsed, has **Separate login for the device** (its own username and password) and, with MQTTS, the client certificates and keys (mTLS) of this phone and of the device, each picked from a file and checked to be a PEM certificate or private key; a row shows the file's name, or "Set" for one saved earlier, and can be cleared. With MQTT the certificates are hidden and not saved. Last, the device key ID and this phone's key ID for the broker's access rules, each copied when tapped. In debug builds a line says which `config.toml` broker is used until one is saved.
+An **Advanced** card, collapsed, has **Separate login for the device** (its own username and password). Last, the device key ID and this phone's key ID for the broker's access rules, each copied when tapped.
 ![Settings, remote](ui/images/settings-remote-light.png)
 
 ### Paired phones

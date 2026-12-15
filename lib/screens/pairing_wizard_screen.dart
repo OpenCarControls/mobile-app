@@ -11,7 +11,7 @@ import 'package:open_car_app/providers/can_access_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
 import 'package:open_car_app/cars/virtual_car/constants.g.dart';
-import 'package:open_car_app/config/mqtt_broker_config.g.dart';
+import 'package:open_car_app/config/debug_server_config.g.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
