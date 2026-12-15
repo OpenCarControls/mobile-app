@@ -7,8 +7,14 @@ import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 
 /// All vehicles supported by this build.
+/// Every vehicle platform the app supports.
+const List<VehicleDefinition> kVehicleDefinitions = [
+  EgmpDefinition(),
+  VirtualCarDefinition(),
+];
+
 final availableVehiclesProvider = Provider<List<VehicleDefinition>>(
-  (_) => const [EgmpDefinition(), VirtualCarDefinition()],
+  (_) => kVehicleDefinitions,
 );
 
 /// What to call [config]: the user's name, or else its platform's.

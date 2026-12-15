@@ -61,7 +61,7 @@ class _FakeClient implements MqttRelayClient {
   final _FakeBroker broker;
   final String clientId;
   final published = <String>[];
-  String? subscribed;
+  List<String>? subscribed;
   bool connected = false;
   bool closed = false;
   final _messages = StreamController<MqttRelayMessage>.broadcast();
@@ -69,11 +69,12 @@ class _FakeClient implements MqttRelayClient {
   StreamSubscription<Uint8List>? _fromDevice;
 
   @override
-  Future<void> connect(String topic) async {
+  Future<void> connect(List<String> topics) async {
     if (broker.failWith case final failure?) {
       throw MqttRelayConnectException(failure);
     }
-    subscribed = topic;
+    subscribed = topics;
+    final topic = topics.first;
     connected = true;
     _fromDevice = broker.device.frames.listen(
       (frame) => _messages.add((topic: topic, payload: frame)),
@@ -92,6 +93,10 @@ class _FakeClient implements MqttRelayClient {
     published.add(topic);
     broker.device.send(payload);
   }
+
+  /// The broker delivers [payload] on [topic], like a retained message.
+  void deliver(String topic, List<int> payload) =>
+      _messages.add((topic: topic, payload: Uint8List.fromList(payload)));
 
   /// The broker drops the connection.
   void drop() {
@@ -284,7 +289,10 @@ void main() {
 
       final client = broker.clients.single;
       expect(client.clientId, startsWith('$clientKeyId-'));
-      expect(client.subscribed, 'opencar/$_keyId/c/$clientKeyId');
+      expect(client.subscribed, [
+        'opencar/$_keyId/c/$clientKeyId',
+        'opencar/$_keyId/state',
+      ]);
       expect(client.published.toSet(), {'opencar/$_keyId/d/$clientKeyId'});
       expect(device.handshakes, 1);
       final heartbeat = device.received.single;
@@ -318,6 +326,45 @@ void main() {
         throwsA(isA<CarTransportException>()),
       );
       expect(device.received.where((m) => m.hasSystemCommand()), isEmpty);
+    });
+
+    test(
+      'sends the state key request, the one remote system command',
+      () async {
+        final relay = transport();
+        await _until(() => relay.status.value == MqttRelayStatus.connected);
+
+        await relay.send(
+          AppToDevice(
+            messageId: Int64(4),
+            systemCommand: SystemCommand(getStateKey: GetStateKeyCommand()),
+          ),
+        );
+        await _until(() => device.received.any((m) => m.hasSystemCommand()));
+        expect(
+          device.received
+              .lastWhere((m) => m.hasSystemCommand())
+              .systemCommand
+              .hasGetStateKey(),
+          isTrue,
+        );
+      },
+    );
+
+    test('passes on the retained state and nothing else as sealed', () async {
+      final relay = transport();
+      await _until(() => relay.status.value == MqttRelayStatus.connected);
+      final sealed = <List<int>>[];
+      relay.sealedStates.listen(sealed.add);
+
+      final client = broker.clients.single;
+      client
+        ..deliver('opencar/$_keyId/state', [4, 1, 2])
+        ..deliver('opencar/other/state', [4, 3]);
+      await pumpEventQueue();
+      expect(sealed, [
+        [4, 1, 2],
+      ]);
     });
 
     test('says when the broker refuses the connection', () async {

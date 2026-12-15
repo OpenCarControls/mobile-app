@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Notifications from the background check of the last-known state
+         (Android 13+ asks the user when they turn them on for a vehicle). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <!-- BLE permissions (Android 12+ runtime; older versions handled by BLUETOOTH_ADMIN) -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"

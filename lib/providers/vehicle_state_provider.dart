@@ -310,6 +310,37 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
     _saveCachedState(current, vehicle, vehicleKey);
   }
 
+  /// Shows the device's sealed retained state ([message], taken at [takenAt]
+  /// by the device's clock) while no live state arrives: merges its basic
+  /// state into the cached one, and dates the snapshot by it. Ignored while
+  /// the state is live and when the cache is already as new.
+  void applyLastKnownState(DeviceToApp message, DateTime takenAt) {
+    final vehicle = _vehicle;
+    final vehicleKey = _vehicleKey;
+    if (vehicle == null || vehicleKey == null || state.isStateLive) return;
+    if (message.platformId != vehicle.platformId) return;
+    final last = state.lastUpdated;
+    if (last != null && !takenAt.isAfter(last)) return;
+    final update = message.stateUpdate;
+    if (!update.hasVehicleState() ||
+        update.vehicleState.basicStateBytes.isEmpty) {
+      return;
+    }
+    final merged = vehicle.decodeBasicState(const [])
+      ..mergeFromMessage(state.basicState)
+      ..mergeFromBuffer(update.vehicleState.basicStateBytes);
+    final current = state.copyWith(
+      basicState: merged,
+      lastUpdated: takenAt.toLocal(),
+    );
+    _lastSnapshot = current;
+    state = current;
+    ref
+        .read(vehicleSummariesProvider.notifier)
+        .update(vehicleKey, _summaryOf(vehicle, current));
+    _saveCachedState(current, vehicle, vehicleKey);
+  }
+
   /// Keeps the device's LAN address, to find it on the LAN again. Only a
   /// hint (the handshake proves the device), taken from the local links.
   void _rememberLanAddress(SystemState system) {
@@ -453,9 +484,11 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
 
   /// Send a system command (e.g. the CAN read-write approval). BLE only: the
   /// firmware drops system commands from MQTT and the LAN, so this throws
-  /// [CarTransportException] instead of waiting for the timeout.
+  /// [CarTransportException] instead of waiting for the timeout. The one
+  /// exception is the state key request, which the remote links carry too.
   Future<CommandResponse> sendSystemCommand(SystemCommand command) async {
-    if (!ref.read(transportTypeProvider).carriesSystemCommands) {
+    if (!ref.read(transportTypeProvider).carriesSystemCommands &&
+        !command.hasGetStateKey()) {
       throw const CarTransportException(
         'This needs a Bluetooth connection to the vehicle.',
       );

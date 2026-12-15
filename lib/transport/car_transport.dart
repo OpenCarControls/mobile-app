@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 
 enum TransportType {
@@ -45,6 +47,12 @@ extension TransportTypeLink on TransportType {
   bool get isRemote => link == LinkKind.remote;
 }
 
+/// Whether [message] goes over the remote links although it is a system
+/// command: only `GetStateKeyCommand`, which the device answers any enrolled
+/// phone over the secure channel (contracts `docs/sealed-state.md`).
+bool carriedRemotely(AppToDevice message) =>
+    message.hasSystemCommand() && message.systemCommand.hasGetStateKey();
+
 /// Thrown by [CarTransport.send] when the message can't be sent, e.g. the
 /// transport is offline or doesn't carry that kind of message.
 class CarTransportException implements Exception {
@@ -63,4 +71,10 @@ abstract class CarTransport {
   Future<void> send(AppToDevice message);
 
   void dispose();
+}
+
+/// A transport that also reads the device's sealed retained state (the MQTT
+/// relay): the raw frames, opened with the state key by the app.
+abstract interface class SealedStateSource {
+  Stream<Uint8List> get sealedStates;
 }

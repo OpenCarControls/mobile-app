@@ -15,6 +15,7 @@ import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
 import 'package:open_car_app/providers/mqtt_relay_provider.dart';
+import 'package:open_car_app/providers/notification_settings_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
@@ -202,6 +203,8 @@ class SettingsScreen extends ConsumerWidget {
           opensScreen: true,
           onTap: () => MqttBrokerScreen.open(context),
         ),
+        if (ref.watch(notificationsSupportedProvider))
+          _notificationsRow(context, ref, brokerSet: broker != null),
         SettingsRow(
           title: 'Vehicles',
           value: '${ref.watch(pairedVehiclesProvider).vehicles.length}',
@@ -318,6 +321,40 @@ class SettingsScreen extends ConsumerWidget {
     if (!confirmed || !context.mounted) return;
     Navigator.of(context).pop(false);
     await ref.read(pairedVehiclesProvider.notifier).unpair();
+  }
+
+  /// Notifications from the last state the car left on the broker, checked
+  /// in the background.
+  Widget _notificationsRow(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool brokerSet,
+  }) {
+    final key = ref.watch(pairedVehicleProvider.select((v) => v?.storageKey));
+    final on = ref.watch(notificationSettingsProvider).contains(key);
+    return SettingsRow(
+      title: 'Notifications',
+      subtitle: brokerSet
+          ? 'Charging and battery alerts, checked about every 15 minutes'
+          : 'Needs an MQTT broker',
+      value: on ? 'On' : 'Off',
+      enabled: brokerSet || on,
+      onTap: () async {
+        final changed = await ref
+            .read(notificationSettingsProvider.notifier)
+            .setCurrent(!on);
+        if (!changed && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Allow notifications for this app in Android settings to '
+                'turn them on.',
+              ),
+            ),
+          );
+        }
+      },
+    );
   }
 
   Future<void> _editLanAddress(BuildContext context, WidgetRef ref) async {

@@ -6,6 +6,8 @@ import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
 import 'package:open_car_app/providers/mqtt_relay_provider.dart';
+import 'package:open_car_app/providers/notification_settings_provider.dart';
+import 'package:open_car_app/providers/sealed_state_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
 import 'package:open_car_app/secure/device_identity.dart';
 
@@ -212,11 +214,15 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
           .forget(target)
           .catchError((Object _) {}),
     );
+    unawaited(
+      ref.read(stateKeyStoreProvider).delete(target).catchError((Object _) {}),
+    );
     await Future.wait([
       ref.read(connectionActivityLogsProvider.notifier).forget(target),
       ref.read(savedLayoutsProvider.notifier).forget(target),
       ref.read(unsupportedCommandsProvider.notifier).forget(target),
       ref.read(vehicleSummariesProvider.notifier).forget(target),
+      ref.read(notificationSettingsProvider.notifier).forget(target),
     ]);
   }
 }

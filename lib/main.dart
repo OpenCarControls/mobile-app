@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:developer' as dev;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_car_app/background/state_check.dart';
 import 'package:open_car_app/cars/egmp/licenses.dart';
 import 'package:open_car_app/config/button_style_config.dart';
 import 'package:open_car_app/config/connection_activity_config.dart';
 import 'package:open_car_app/config/device_identity.dart';
+import 'package:open_car_app/config/notification_settings.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/config/vehicle_state_cache_config.dart';
 import 'package:open_car_app/config/saved_layouts_config.dart';
@@ -17,7 +20,9 @@ import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
 import 'package:open_car_app/providers/mqtt_broker_device_provider.dart';
+import 'package:open_car_app/providers/notification_settings_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
+import 'package:open_car_app/providers/sealed_state_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
 import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
@@ -52,6 +57,10 @@ void main() async {
   final unsupportedCommands = await loadUnsupportedCommands();
   final connectionActivity = await loadConnectionActivity();
   final vehicleSummaries = await loadVehicleSummaries();
+  final notifyingVehicles = await loadNotifyingVehicles();
+  // Keeps the background check of the last-known state in step with the
+  // setting (a reinstall or restored data drops WorkManager's schedule).
+  unawaited(scheduleStateCheck(any: notifyingVehicles.isNotEmpty));
 
   runApp(
     ProviderScope(
@@ -66,6 +75,7 @@ void main() async {
           unsupportedCommands,
         ),
         initialConnectionActivityProvider.overrideWithValue(connectionActivity),
+        initialNotifyingVehiclesProvider.overrideWithValue(notifyingVehicles),
       ],
       child: const OpenCarApp(),
     ),
@@ -108,6 +118,9 @@ class AppEntryRouter extends ConsumerWidget {
     // Bluetooth reach, and keeps the device's broker status from the start.
     ref.listen(mqttBrokerDeviceSyncProvider, (_, _) {});
     ref.listen(deviceMqttBrokerStateProvider, (_, _) {});
+    // Keeps the state key current and shows the broker's retained state while
+    // the car is offline.
+    ref.listen(sealedStateProvider, (_, _) {});
     final vehicle = ref.watch(selectedVehicleProvider);
     final setupPending = ref.watch(wizardSetupPendingProvider);
     if (vehicle == null || setupPending) return const PairingWizardScreen();
