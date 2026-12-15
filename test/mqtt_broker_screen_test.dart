@@ -388,6 +388,7 @@ void main() {
       await tester.pumpAndSettle();
       final saved = await MqttBrokerStore(store).load(_config.storageKey);
       expect(saved?.username, '');
+      expect(tester.testTextInput.isVisible, isFalse);
     });
 
     testWidgets('saves a private broker without asking', (tester) async {

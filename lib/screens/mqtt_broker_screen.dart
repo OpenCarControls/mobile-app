@@ -189,6 +189,9 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
   });
 
   Future<void> _save() async {
+    // Neither a dialog nor the save should bring the keyboard back: it would
+    // cover the status the user reads right after saving.
+    FocusManager.instance.primaryFocus?.unfocus();
     final problem = _problem;
     if (problem != null) {
       setState(() => _error = problem);
