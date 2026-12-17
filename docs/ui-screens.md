@@ -52,7 +52,7 @@ The flow is a full-screen modal with a close button, the vehicle name and, while
 ## Connection activity
 Tapping the connection pill on the dashboard opens a small popover anchored to it (the dashboard is dimmed behind). It answers "what is the app doing with my car?" in plain words.
 
-*   **Header:** the current state (for example "Connected over Bluetooth") and how long it has been connected and when the last update came, plus a close button.
+*   **Header:** the current state (for example "Connected over Bluetooth") and how long it has been connected, when the device was last seen, since when the car is asleep (when it is) and since when the state is unchanged ("Unchanged since 23:24"), plus a close button.
 *   **Actions:** **Reconnect Bluetooth** (the same action as pull-to-refresh; off while Bluetooth is connected) and **Share log**.
 *   **The log:** newest first, grouped by day, each entry an icon, a short title, an optional detail line and the time.
 
@@ -124,7 +124,7 @@ The app can be paired to several vehicles. One is *current*: it owns the dashboa
 
 ### Switching
 *   The vehicle name in the dashboard header has a chevron. Tapping it opens a popover anchored to the name (the dashboard is dimmed behind), shown even when only one vehicle is paired, since it is the quickest way to add a second.
-*   Each row: a circular avatar in that vehicle's own skin colours, so the cars are easy to tell apart, the name, and a line with the last known level, range and state ("64% · 312 km · Remote", "41% · 380 km · Updated 3 h ago"). A checkmark marks the current vehicle.
+*   Each row: a circular avatar in that vehicle's own skin colours, so the cars are easy to tell apart, the name, and a line with the last known level, range and state ("64% · 312 km · Remote", "41% · 380 km · Seen 3 h ago"). A checkmark marks the current vehicle.
 *   Below the list: **Add a vehicle** (opens the [wizard](#setup-wizard) in its "add" form) and **Manage vehicles**.
 *   Tapping another vehicle switches to it: the dashboard changes to its skin and layout. Switching away from a vehicle connected over Bluetooth ends that link and starts the other vehicle's connection; the connection pill shows the change as it happens.
 *   There is no swipe between vehicles; it would conflict with the scrolling grid.

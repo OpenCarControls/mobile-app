@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -87,6 +88,62 @@ void main() {
     expect((snapshot.basicState as BasicState).odometer, 42);
     expect(snapshot.isStateLive, isTrue);
     expect(snapshot.mismatchedPlatformId, isNull);
+  });
+
+  test('dates the state by the ages the device sends', () async {
+    final before = DateTime.now();
+    transport.emit(
+      DeviceToApp(
+        platformId: virtual_car.kPlatformId,
+        stateUpdate: StateUpdate(
+          vehicleState: VehicleState(
+            basicStateBytes: BasicState(odometer: 1).writeToBuffer(),
+            basicStateUnchangedMs: Int64(
+              const Duration(minutes: 30).inMilliseconds,
+            ),
+            carDataAgeMs: Int64(const Duration(minutes: 20).inMilliseconds),
+          ),
+        ),
+      ),
+    );
+    await pumpEventQueue();
+
+    final snapshot = container.read(vehicleStateProvider);
+    final updated = snapshot.lastUpdated!;
+    expect(updated.isBefore(before), isFalse);
+    expect(
+      snapshot.stateChangedAt,
+      updated.subtract(const Duration(minutes: 30)),
+    );
+    expect(snapshot.carDataAt, updated.subtract(const Duration(minutes: 20)));
+    expect(snapshot.isStateLive, isTrue);
+    expect(snapshot.isCarAsleep, isTrue);
+
+    // The car woke up: a fresh frame.
+    transport.emit(
+      DeviceToApp(
+        platformId: virtual_car.kPlatformId,
+        stateUpdate: StateUpdate(
+          vehicleState: VehicleState(
+            basicStateBytes: BasicState(odometer: 2).writeToBuffer(),
+            basicStateUnchangedMs: Int64(0),
+            carDataAgeMs: Int64(200),
+          ),
+        ),
+      ),
+    );
+    await pumpEventQueue();
+    expect(container.read(vehicleStateProvider).isCarAsleep, isFalse);
+
+    // A state without ages leaves them unknown.
+    transport.emit(
+      _stateUpdate(platformId: virtual_car.kPlatformId, odometer: 3),
+    );
+    await pumpEventQueue();
+    final plain = container.read(vehicleStateProvider);
+    expect(plain.stateChangedAt, isNull);
+    expect(plain.carDataAt, isNull);
+    expect(plain.isCarAsleep, isFalse);
   });
 
   test('flags a platform mismatch without unpairing or applying it', () async {

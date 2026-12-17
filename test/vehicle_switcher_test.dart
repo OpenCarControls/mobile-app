@@ -132,9 +132,9 @@ void main() {
             rangeKm: 380,
             distanceUnit: DistanceUnit.miles,
           ),
-          state: 'Updated 3 h ago',
+          state: 'Seen 3 h ago',
         ),
-        '41% · 236 mi · Updated 3 h ago',
+        '41% · 236 mi · Seen 3 h ago',
       );
     });
 
@@ -174,7 +174,7 @@ void main() {
 
       expect(find.text('64% · 312 km · Remote'), findsOneWidget);
       expect(find.text('City car'), findsOneWidget);
-      expect(find.text('88% · 214 km · Updated 3 h ago'), findsOneWidget);
+      expect(find.text('88% · 214 km · Seen 3 h ago'), findsOneWidget);
       expect(find.byType(VehicleAvatar), findsNWidgets(2));
       expect(find.bySemanticsLabel('EV6, current vehicle'), findsOneWidget);
       expect(find.bySemanticsLabel('Switch to City car'), findsOneWidget);

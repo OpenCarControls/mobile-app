@@ -44,7 +44,7 @@ class VehicleAvatar extends StatelessWidget {
 /// The line under a vehicle's name in the lists: its last known level and
 /// range, then its state. The current vehicle's state is its connection,
 /// as the connection pill shows it; another's is when it was last updated.
-/// For example "64% · 312 km · Remote" or "41% · 380 km · Updated 3 h ago".
+/// For example "64% · 312 km · Remote" or "41% · 380 km · Seen 3 h ago".
 String vehicleStatusLine(VehicleSummary? summary, {required String state}) {
   final unit = summary?.distanceUnit ?? DistanceUnit.kilometers;
   return [
@@ -57,7 +57,7 @@ String vehicleStatusLine(VehicleSummary? summary, {required String state}) {
 /// The state of a vehicle that isn't current.
 String idleVehicleState(VehicleSummary? summary, DateTime now) =>
     switch (summary?.lastUpdated) {
-      final updated? => 'Updated ${formatUpdatedAgo(updated, now)}',
+      final updated? => 'Seen ${formatUpdatedAgo(updated, now)}',
       null => 'Not updated yet',
     };
 

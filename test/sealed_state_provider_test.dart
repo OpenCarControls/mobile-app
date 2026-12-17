@@ -110,14 +110,20 @@ class _MemoryStore implements SecretStore {
 }
 
 /// Seals [odometer] like the device, at [takenAt].
-Future<List<int>> _seal({required int odometer, required DateTime takenAt}) =>
-    sealState(
-      platformId: virtual_car.kPlatformId,
-      basicStateBytes: BasicState(odometer: odometer).writeToBuffer(),
-      takenAt: takenAt,
-      key: _key,
-      deviceKeyId: _deviceKeyId,
-    );
+Future<List<int>> _seal({
+  required int odometer,
+  required DateTime takenAt,
+  Duration? unchangedFor,
+  Duration? carDataAge,
+}) => sealState(
+  platformId: virtual_car.kPlatformId,
+  basicStateBytes: BasicState(odometer: odometer).writeToBuffer(),
+  takenAt: takenAt,
+  key: _key,
+  deviceKeyId: _deviceKeyId,
+  unchangedFor: unchangedFor,
+  carDataAge: carDataAge,
+);
 
 Future<void> _until(bool Function() condition) async {
   for (var i = 0; i < 200 && !condition(); i++) {
@@ -186,6 +192,32 @@ void main() {
       expect(snapshot.lastUpdated, takenAt.toLocal());
     },
   );
+
+  test('dates the change and the car data back from the sealed time', () async {
+    await storeKey(_key);
+    final takenAt = _now.subtract(const Duration(minutes: 1));
+    relay.retained(
+      await _seal(
+        odometer: 1300,
+        takenAt: takenAt,
+        unchangedFor: const Duration(minutes: 16),
+        carDataAge: const Duration(minutes: 15),
+      ),
+    );
+
+    await _until(() => basic().odometer == 1300);
+    final snapshot = container.read(vehicleStateProvider);
+    expect(snapshot.lastUpdated, takenAt.toLocal());
+    expect(
+      snapshot.stateChangedAt,
+      takenAt.subtract(const Duration(minutes: 16)).toLocal(),
+    );
+    expect(
+      snapshot.carDataAt,
+      takenAt.subtract(const Duration(minutes: 15)).toLocal(),
+    );
+    expect(snapshot.isCarAsleep, isTrue);
+  });
 
   test('keeps a newer state over an older retained one', () async {
     await storeKey(_key);

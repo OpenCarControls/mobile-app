@@ -510,8 +510,9 @@ class SettingsButton extends StatelessWidget {
   }
 }
 
-/// How the app reaches the vehicle: `Remote`, `Bluetooth`, or `Offline` with
-/// the time of the last update. The dot spins while a command is being sent.
+/// How the app reaches the vehicle: `Remote`, `Bluetooth` (with `Car asleep`
+/// when the car has gone quiet), or `Offline` with when the device was last
+/// seen. The dot spins while a command is being sent.
 /// See "Connection pill" in `docs/ui.md`. Tapping it opens the connection
 /// activity.
 class ConnectionPill extends ConsumerStatefulWidget {
@@ -524,7 +525,7 @@ class ConnectionPill extends ConsumerStatefulWidget {
 }
 
 class _ConnectionPillState extends ConsumerState<ConnectionPill> {
-  /// Refreshes "Updated 12 min ago" while offline.
+  /// Refreshes "Seen 12 min ago" while offline.
   Timer? _ticker;
 
   @override
@@ -641,21 +642,41 @@ class _ConnectionPillState extends ConsumerState<ConnectionPill> {
   }
 }
 
-/// The connection pill's text: the live link, or how old [snapshot] is.
+/// The connection pill's text: the live link, and "Car asleep" when the car
+/// has gone quiet, or when the device was last seen.
 String connectionLabel(
   VehicleSnapshot snapshot,
   LinkKind linkKind,
   DateTime now,
 ) => snapshot.isStateLive
-    ? switch (linkKind) {
-        LinkKind.remote => 'Remote',
-        LinkKind.bluetooth => 'Bluetooth',
-      }
+    ? [
+        switch (linkKind) {
+          LinkKind.remote => 'Remote',
+          LinkKind.bluetooth => 'Bluetooth',
+        },
+        if (snapshot.isCarAsleep) 'Car asleep',
+      ].join(' · ')
     : [
         'Offline',
-        if (snapshot.lastUpdated case final updated?)
-          'Updated ${formatUpdatedAgo(updated, now)}',
+        if (snapshot.lastUpdated case final seen?)
+          'Seen ${formatUpdatedAgo(seen, now)}',
       ].join(' · ');
+
+/// When [then] was, as a time of day: "23:24" today, "yesterday 23:24", or
+/// how many days ago ("3 d ago").
+String formatSince(DateTime then, DateTime now) {
+  final local = then.toLocal();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(local.year, local.month, local.day);
+  final days = today.difference(day).inHours ~/ 24;
+  String two(int n) => n.toString().padLeft(2, '0');
+  final time = '${two(local.hour)}:${two(local.minute)}';
+  return switch (days) {
+    <= 0 => time,
+    1 => 'yesterday $time',
+    _ => '$days d ago',
+  };
+}
 
 /// How long ago [then] was, for the pill: "just now", "12 min ago",
 /// "3 h ago", "2 d ago".

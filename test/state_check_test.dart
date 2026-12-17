@@ -71,22 +71,26 @@ class _Client implements MqttRelayClient {
   }
 }
 
-Future<Uint8List> _seal(BasicState basic, DateTime takenAt) async =>
-    Uint8List.fromList(
-      await sealState(
-        platformId: egmp.kPlatformId,
-        basicStateBytes: basic.writeToBuffer(),
-        takenAt: takenAt,
-        key: _key,
-        deviceKeyId: _deviceKeyId,
-      ),
-    );
+Future<Uint8List> _seal(
+  BasicState basic,
+  DateTime takenAt, {
+  Duration? unchangedFor,
+}) async => Uint8List.fromList(
+  await sealState(
+    platformId: egmp.kPlatformId,
+    basicStateBytes: basic.writeToBuffer(),
+    takenAt: takenAt,
+    key: _key,
+    deviceKeyId: _deviceKeyId,
+    unchangedFor: unchangedFor,
+  ),
+);
 
 void main() {
   late SharedPreferences prefs;
   late _MemoryStore secrets;
   late PairedVehicleConfig vehicle;
-  late List<({int id, String title, String body})> posted;
+  late List<({int id, String title, String body, DateTime? when})> posted;
   late List<String> topics;
   Uint8List? retained;
 
@@ -120,8 +124,8 @@ void main() {
       topics.add(topic);
       return retained;
     },
-    post: (id, title, body) async =>
-        posted.add((id: id, title: title, body: body)),
+    post: (id, title, body, {when}) async =>
+        posted.add((id: id, title: title, body: body, when: when)),
     now: () => _now,
   ).run();
 
@@ -154,6 +158,21 @@ void main() {
     // The same retained state again: nothing new.
     await check();
     expect(posted, hasLength(1));
+    expect(posted.single.when, isNull, reason: 'the device gave no age');
+  });
+
+  test('dates a notification by when the state changed', () async {
+    retained = await _seal(charging, _now.subtract(const Duration(hours: 1)));
+    await check();
+    // A refresh 5 min ago of a state unchanged for 40 min: charging
+    // finished 45 min ago, not when this check noticed.
+    retained = await _seal(
+      charged,
+      _now.subtract(const Duration(minutes: 5)),
+      unchangedFor: const Duration(minutes: 40),
+    );
+    await check();
+    expect(posted.single.when, _now.subtract(const Duration(minutes: 45)));
   });
 
   test('ignores an older state than the last one', () async {

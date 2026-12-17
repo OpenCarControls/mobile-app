@@ -56,13 +56,19 @@ class _FakeBle extends BleConnectionNotifier {
   Future<void> pullToRefresh() async => refreshes++;
 }
 
-VehicleSnapshot _snapshot({required bool live, DateTime? updated}) =>
-    VehicleSnapshot(
-      basicState: BasicState(),
-      advancedState: AdvancedState(),
-      isStateLive: live,
-      lastUpdated: updated,
-    );
+VehicleSnapshot _snapshot({
+  required bool live,
+  DateTime? updated,
+  DateTime? changed,
+  DateTime? carData,
+}) => VehicleSnapshot(
+  basicState: BasicState(),
+  advancedState: AdvancedState(),
+  isStateLive: live,
+  lastUpdated: updated,
+  stateChangedAt: changed,
+  carDataAt: carData,
+);
 
 class _FakeState extends VehicleStateNotifier {
   _FakeState(this.snapshot);
@@ -157,7 +163,7 @@ void main() {
     );
 
     expect(find.text('Connected over Bluetooth'), findsOneWidget);
-    expect(find.text('For 12 min · last update just now'), findsOneWidget);
+    expect(find.text('For 12 min · last seen just now'), findsOneWidget);
     expect(find.text('Reconnect Bluetooth'), findsOneWidget);
     expect(find.text('Share log'), findsOneWidget);
     expect(find.text('Bluetooth connected'), findsOneWidget);
@@ -166,7 +172,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('offline shows only the last update', (tester) async {
+  testWidgets('offline shows only when the device was last seen', (
+    tester,
+  ) async {
     final now = DateTime.now();
     await open(
       tester,
@@ -184,7 +192,40 @@ void main() {
     );
 
     expect(find.text('Offline'), findsOneWidget);
-    expect(find.text('Last update 3 min ago'), findsOneWidget);
+    expect(find.text('Last seen 3 min ago'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('says since when the car is asleep and the state unchanged', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final seen = now.subtract(const Duration(minutes: 3));
+    // Midnight-safe: a time a few minutes before "seen", on its own day.
+    final changed = seen.subtract(const Duration(minutes: 1));
+    String two(int n) => n.toString().padLeft(2, '0');
+    final sameDay = changed.day == now.day;
+    final at = sameDay
+        ? '${two(changed.hour)}:${two(changed.minute)}'
+        : 'yesterday ${two(changed.hour)}:${two(changed.minute)}';
+    await open(
+      tester,
+      link: TransportType.mqtt,
+      snapshot: _snapshot(
+        live: false,
+        updated: seen,
+        changed: changed,
+        carData: changed,
+      ),
+      entries: const [],
+    );
+
+    expect(
+      find.text(
+        'Last seen 3 min ago · car asleep since $at · unchanged since $at',
+      ),
+      findsOneWidget,
+    );
     await finish(tester);
   });
 

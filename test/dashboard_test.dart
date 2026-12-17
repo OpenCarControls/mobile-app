@@ -623,7 +623,7 @@ void main() {
     await tester.pump(kStateLivenessTimeout);
     await tester.pumpAndSettle();
     expect(_opacityOf(tester, odometer), kStaleOpacity);
-    expect(find.text('Offline · Updated just now'), findsOneWidget);
+    expect(find.text('Offline · Seen just now'), findsOneWidget);
     await harness.dispose();
   });
 
@@ -634,5 +634,52 @@ void main() {
     expect(ago(const Duration(minutes: 12)), '12 min ago');
     expect(ago(const Duration(hours: 3, minutes: 5)), '3 h ago');
     expect(ago(const Duration(days: 2)), '2 d ago');
+  });
+
+  test('says when the car is asleep and when the device was last seen', () {
+    final now = DateTime(2026, 12, 17, 12);
+    VehicleSnapshot snapshot({
+      required bool live,
+      Duration? carDataAge,
+      Duration seen = Duration.zero,
+    }) => VehicleSnapshot(
+      basicState: BasicState(),
+      advancedState: AdvancedState(),
+      isStateLive: live,
+      lastUpdated: now.subtract(seen),
+      carDataAt: carDataAge == null ? null : now.subtract(seen + carDataAge),
+    );
+    String label(VehicleSnapshot s, [LinkKind link = LinkKind.bluetooth]) =>
+        connectionLabel(s, link, now);
+
+    expect(label(snapshot(live: true)), 'Bluetooth');
+    expect(
+      label(snapshot(live: true, carDataAge: const Duration(seconds: 1))),
+      'Bluetooth',
+    );
+    expect(
+      label(
+        snapshot(live: true, carDataAge: const Duration(minutes: 3)),
+        LinkKind.remote,
+      ),
+      'Remote · Car asleep',
+    );
+    expect(
+      label(
+        snapshot(
+          live: false,
+          carDataAge: const Duration(minutes: 30),
+          seen: const Duration(minutes: 12),
+        ),
+      ),
+      'Offline · Seen 12 min ago',
+    );
+  });
+
+  test('says since when as a time of day', () {
+    final now = DateTime(2026, 12, 17, 12);
+    expect(formatSince(DateTime(2026, 12, 17, 9, 5), now), '09:05');
+    expect(formatSince(DateTime(2026, 12, 16, 23, 24), now), 'yesterday 23:24');
+    expect(formatSince(DateTime(2026, 12, 14, 8), now), '3 d ago');
   });
 }

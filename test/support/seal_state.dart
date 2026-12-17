@@ -9,18 +9,28 @@ import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/secure/sealed_state.dart';
 
 /// Seals [basicStateBytes] like the device: a retained state frame of the
-/// device with [deviceKeyId], taken at [takenAt].
+/// device with [deviceKeyId], taken at [takenAt], with the state's ages.
 Future<List<int>> sealState({
   required int platformId,
   required List<int> basicStateBytes,
   required DateTime takenAt,
   required SealedStateKey key,
   required String deviceKeyId,
+  Duration? unchangedFor,
+  Duration? carDataAge,
 }) async {
   final plaintext = DeviceToApp(
     platformId: platformId,
     stateUpdate: StateUpdate(
-      vehicleState: VehicleState(basicStateBytes: basicStateBytes),
+      vehicleState: VehicleState(
+        basicStateBytes: basicStateBytes,
+        basicStateUnchangedMs: unchangedFor == null
+            ? null
+            : Int64(unchangedFor.inMilliseconds),
+        carDataAgeMs: carDataAge == null
+            ? null
+            : Int64(carDataAge.inMilliseconds),
+      ),
     ),
     wallClockMs: Int64(takenAt.millisecondsSinceEpoch),
   ).writeToBuffer();
