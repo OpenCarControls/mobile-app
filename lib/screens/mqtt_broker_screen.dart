@@ -20,11 +20,19 @@ import 'package:open_car_app/widgets/settings_rows.dart';
 /// phone is away from it, for this phone and the car's device. See "MQTT
 /// broker" in `docs/ui-screens.md` and `docs/mqtt-relay.md`.
 class MqttBrokerScreen extends ConsumerStatefulWidget {
-  const MqttBrokerScreen({super.key});
+  const MqttBrokerScreen({super.key, this.fromWizard = false});
 
-  static Future<void> open(BuildContext context) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const MqttBrokerScreen()));
+  /// Opened from the setup wizard: the screen returns to it (with `true`)
+  /// once a broker is saved and the device didn't refuse it.
+  final bool fromWizard;
+
+  /// Opens the screen. Returns `true` when the wizard should move on.
+  static Future<bool?> open(BuildContext context, {bool fromWizard = false}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<bool>(
+          builder: (_) => MqttBrokerScreen(fromWizard: fromWizard),
+        ),
+      );
 
   @override
   ConsumerState<MqttBrokerScreen> createState() => _MqttBrokerScreenState();
@@ -332,11 +340,14 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       final sync = ref.read(mqttBrokerDeviceSyncProvider.notifier);
       await sync.saved();
       if (!mounted) return;
-      final done = _savedMessage(
-        removed: settings == null,
-        sync: ref.read(mqttBrokerDeviceSyncProvider),
-      );
+      final syncState = ref.read(mqttBrokerDeviceSyncProvider);
+      final done = _savedMessage(removed: settings == null, sync: syncState);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+      if (widget.fromWizard &&
+          settings != null &&
+          syncState.status != MqttBrokerDeviceSyncStatus.refused) {
+        Navigator.of(context).pop(true);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = "Couldn't save the broker: $e");
     } finally {

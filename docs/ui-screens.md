@@ -5,9 +5,18 @@ The screens around the [dashboard](ui.md): the setup wizard, phone validation, t
 > **Status:** the setup wizard, phone validation, the connection activity and settings are built; the rest are designs, not the current behaviour. The wizard's overhaul ([#27](https://github.com/OpenCarControls/mobile-app/issues/27)) will add more set-up steps than the approval shown here.
 
 ## Setup wizard
-The wizard (`PairingWizardScreen`) pairs a vehicle and then sets it up (see [BLE & pairing](ble.md)). After pairing it waits for the device to report its CAN access, up to 20 s, and shows the approval only if this car needs it and this phone may give it. If the car isn't identified in that time, or the app is closed, the dashboard's banners offer the same steps.
+The wizard (`PairingWizardScreen`) pairs a vehicle and then sets it up (see [BLE & pairing](ble.md)). After pairing it waits for the device to report its CAN access, and the car to be identified, up to 20 s. Then it shows, in order, only the steps this device and phone need:
 
-*   **Frame:** the step title, **Help** at the top right (as today's app bar), and a segmented progress bar with a step label ("Step 2 of 3 · Pair"). A large icon medallion in the middle, a title and one short paragraph, and full-width buttons at the bottom. The step names and count (Find, Pair, Set up) may change when the wizard is overhauled ([#27](https://github.com/OpenCarControls/mobile-app/issues/27)).
+1.  **Unlock the developer write lock**, when the device reports the lock (development firmware) and it is locked. It doesn't wait for the car; once unlocked, the wizard waits for the car again. Without it, development firmware sends nothing to the car, the validation's code on the cluster included.
+2.  **Allow control**: the CAN read-write approval, when this car needs it and this phone may give it.
+3.  **Validate this phone**: opens [Phone validation](#phone-validation). The steps after it need a validated phone, so skipping it ends the wizard.
+4.  **Wi-Fi**, when the device has Wi-Fi: **Set up Wi-Fi** opens [Wi-Fi](#wi-fi), which comes back on its own once the device is on the network set there (or with its **Continue** button). Once a network is set, the step shows it and its status, with **Continue** and **Change network**.
+5.  **Remote access**, when the device is on Wi-Fi (or has one set) or on LTE: **Set up a broker** opens [MQTT broker](#mqtt-broker), which comes back once the broker is saved; **Home Wi-Fi only** (LAN direct, which always runs on Wi-Fi) or, with LTE only, **Bluetooth only** skips it. Once a broker is set, the step shows it, with **Continue** and **Change broker**.
+6.  **Notifications** (Android), once the vehicle has a broker and they are off: what they say and how often the app checks, with **Turn on notifications**.
+
+Every step but the last has **Not now** or **Skip**. If the car isn't identified in time, or the app is closed, settings and the dashboard's banners offer the same steps.
+
+*   **Frame:** the step title, **Help** at the top right (as today's app bar), and a segmented progress bar with a step label ("Step 2 of 4 · Pair"). A large icon medallion in the middle, a title and one short paragraph, and full-width buttons at the bottom. The stages are Find, Pair, Set up (the steps up to the validation) and Connect (Wi-Fi, remote access and notifications).
 *   **Steps in the mockup:**
     *   *Prompt:* "Put your device in pairing mode", with the button and the power-cycling case explained the way [Help](ble.md) does it, then **Start**.
     *   *Scanning:* pulsing rings around the Bluetooth icon, the time remaining, **Cancel**.
@@ -15,7 +24,7 @@ The wizard (`PairingWizardScreen`) pairs a vehicle and then sets it up (see [BLE
     *   *Set up: allow control.* The CAN read-write approval, with the existing risks text in a card and **Allow control** enabled only once "I understand the risks" is ticked. **Not now** skips it.
     *   *Timed out:* a danger-coloured medallion, the plain explanation from today's wizard (a device paired before may no longer recognise this phone), **Try again** and **Help**.
     *   *Pairing* (waiting for the system dialog) looks like scanning with different text and is not mocked.
-*   **After the wizard:** the approval comes first, because a validation method that shows a code on the car's display needs it. [Phone validation](#phone-validation) isn't a wizard step: the dashboard offers it next, with its banner. Both can be done later from [settings](#settings) and from the dashboard's banners, so skipping never strands the user.
+*   **Order:** the approval comes before the validation, because a validation method that shows a code on the car's display needs it. Everything the wizard offers can be done later from [settings](#settings) and from the dashboard's banners, so skipping never strands the user.
 *   **Adding another vehicle:** the same wizard, with a close button and the heading "Add a vehicle". The first run has no close button, because there is nothing to go back to.
 *   **Skin:** before the vehicle is known the wizard uses the default skin. Once a platform is detected (the existing `platform_id` match), its skin can take over for the rest of the flow.
 *   **Kept from today:** the connect retry, the pairing-window timeout, the stale-bond handling and the HTTP form behind `kDebugMode` (not mocked).
@@ -81,10 +90,10 @@ Opened from the settings button in the dashboard header. A back button and the t
 | Section | Rows | Tier |
 |---|---|---|
 | Dashboard | Theme (System / Light / Dark); button style (icon and title, or icon only); Edit dashboard (closes settings and starts the [editor](ui.md#editing); off with the reason while the remote grid is locked); Reset dashboard layout (every grid of this vehicle back to its default, unlike the editor's Reset, which is for the grid being edited); Units ("Follow the car", read-only) | Both |
-| Vehicle | Paired phones (the count and how many are validated; opens [Paired phones](#paired-phones)); Wi-Fi address (the device's address on the LAN the user entered, or Automatic; a dialog takes `ip` or `ip:port`, which is then the only address tried, or empty to find it automatically); MQTT broker (the broker's host, or Not set; opens [MQTT broker](#mqtt-broker)); Vehicles (the count; opens [Vehicles](#managing)); Unpair vehicle (danger colour; forgets the vehicle in this app, with the [unpair confirmation](#unpairing)) | Paired phones: Bluetooth only. The rest: all |
+| Vehicle | Wi-Fi network (the device's network and its status; opens [Wi-Fi](#wi-fi); only on a device with Wi-Fi); Paired phones (the count and how many are validated; opens [Paired phones](#paired-phones)); Wi-Fi address (the device's address on the LAN the user entered, or Automatic; a dialog takes `ip` or `ip:port`, which is then the only address tried, or empty to find it automatically); MQTT broker (the broker's host, or Not set; opens [MQTT broker](#mqtt-broker)); Vehicles (the count; opens [Vehicles](#managing)); Unpair vehicle (danger colour; forgets the vehicle in this app, with the [unpair confirmation](#unpairing)) | Wi-Fi network and paired phones: Bluetooth only. The rest: all |
 | Car access | Vehicle control: the CAN read-write approval and its state, opening the approval or the withdraw confirmation (today's `CanAccessSection`); This phone: validated or not, with **Validate this phone** when it isn't; the developer write lock switch, in development firmware only | Bluetooth only |
 | CAN buses | One row per bus the device reports: its status (OK, Silent, Errors, No valid frames, Bus-off) with what it means, whether it is listen-only, its frames per second over the last few seconds, and its errors, overruns and bus-offs since the device started | Bluetooth only |
-| Device | Firmware version; hardware; running time; mobile signal; Update firmware ([#28](https://github.com/OpenCarControls/mobile-app/issues/28)); Restart device | Bluetooth only |
+| Device | Firmware version; hardware; running time; mobile data (on a device with LTE: the signal while connected, else its status, such as SIM problem or No service); Update firmware ([#28](https://github.com/OpenCarControls/mobile-app/issues/28)); Restart device | Bluetooth only |
 | Advanced | CAN logger switch, with what it does and, when on, the address to enter in SavvyCAN ([#40](https://github.com/OpenCarControls/mobile-app/issues/40)) | Bluetooth only |
 | About | Help (pairing mode and recovery, as today's Help screen); open-source licenses; app version | Both |
 
@@ -108,6 +117,9 @@ A **Status** card shows the relay's status on this phone, what the device report
 
 An **Advanced** card, collapsed, has **Separate login for the device** (its own username and password). Last, the device key ID and this phone's key ID for the broker's access rules, each copied when tapped.
 ![Settings, remote](ui/images/settings-remote-light.png)
+
+### Wi-Fi
+The one Wi-Fi network the device joins (see contracts' `docs/device-network.md`), set over Bluetooth by a validated phone. A paragraph says that on Wi-Fi the app reaches the car directly from the same network, and the device can reach an MQTT broker. A **Status** card shows the network, its status (connecting, connected, not found, wrong password…) and the device's address, with **Forget** (danger colour, with a confirmation). A **Networks** card lists what the device sees, strongest first, scanned when the screen opens and with a refresh button: each with its signal, a lock when it needs a password, and a note when the device can't join it (enterprise security). Tapping one asks for its password when it needs one; **Other network…** takes a hidden network's name and password. The device's refusal, if any, shows in words.
 
 ### Paired phones
 The phones paired with the device, in the order they were paired (BLE only). The device doesn't know phone names, so each phone shows as "This phone" or "Another phone" with the end of its id. Each has a trust chip: **Validated** or **Not validated**.

@@ -4,7 +4,9 @@ import 'package:build/build.dart';
 import 'package:toml/toml.dart';
 
 /// Generates LAN direct's constants (`[lan]` in `transport.toml`, see the
-/// contracts' `docs/lan.md`).
+/// contracts' `docs/lan.md`), and the limits of the device's WiFi network
+/// (`[wifi]`, the contracts' `docs/device-network.md`), which LAN direct runs
+/// on.
 class LanConstantsBuilder implements Builder {
   @override
   Map<String, List<String>> get buildExtensions => const {
@@ -98,6 +100,28 @@ class LanConstantsBuilder implements Builder {
       'const List<String> kLanDiscoveryOrder = '
       '${jsonEncode(order.cast<String>())};',
     );
+
+    final wifi = transport['wifi'];
+    if (wifi is! Map<String, Object?>) {
+      throw StateError('Expected [wifi] to be a table.');
+    }
+    int wifiInt(String key) => switch (wifi[key]) {
+      final int value => value,
+      _ => throw StateError('Expected [wifi.$key] to be an int.'),
+    };
+    final wifiInts = <String, int>{
+      'kWifiMaxSsidBytes': wifiInt('max_ssid_bytes'),
+      'kWifiMinPasswordBytes': wifiInt('min_password_bytes'),
+      'kWifiMaxPasswordBytes': wifiInt('max_password_bytes'),
+      'kWifiMaxScanResults': wifiInt('max_scan_results'),
+      'kWifiScanTimeoutMs': wifiInt('scan_timeout_ms'),
+    };
+    buffer
+      ..writeln()
+      ..writeln('// [wifi]');
+    for (final MapEntry(:key, :value) in wifiInts.entries) {
+      buffer.writeln('const int $key = $value;');
+    }
 
     await buildStep.writeAsString(
       AssetId(input.package, 'lib/transport/lan_constants.g.dart'),

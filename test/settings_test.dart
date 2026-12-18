@@ -65,7 +65,15 @@ class _FakeTransport implements CarTransport {
               firmwareVersion: 'v1.4.2',
               hardwareType: 'ESP32-S3',
               uptimeS: 273600,
-              lteRssi: -70,
+              lte: LteState(
+                connection: LteConnection.LTE_CONNECTION_CONNECTED,
+                rssiDbm: -70,
+              ),
+              wifi: WifiState(
+                ssid: 'Home',
+                passwordSet: true,
+                connection: WifiConnection.WIFI_CONNECTION_CONNECTED,
+              ),
               phoneAccess: access,
               canAccess: canAccess,
             ),
@@ -211,6 +219,7 @@ void main() {
       expect(find.text('ESP32-S3'), findsOneWidget);
       expect(find.text('3 d 4 h'), findsOneWidget);
       expect(find.text('Good'), findsOneWidget);
+      expect(find.text('Home · Connected'), findsOneWidget);
       expect(find.text('0.9.0'), findsOneWidget);
       expect(find.text('2 · 1 validated'), findsOneWidget);
       await _end(tester);

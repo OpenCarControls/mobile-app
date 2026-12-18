@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_car_app/screens/wifi_screen.dart';
 import 'package:open_car_app/cars/virtual_car/constants.g.dart' as virtual_car;
 import 'package:open_car_app/cars/virtual_car/skin.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
@@ -134,11 +135,31 @@ class _FakeTransport implements CarTransport {
 
   void emit(DeviceToApp message) => _controller.add(message);
 
-  void reportAccess({CanAccessState? can, PhoneAccessState? phone}) => emit(
+  void reportAccess({
+    CanAccessState? can,
+    PhoneAccessState? phone,
+    WifiState? wifi,
+    LteState? lte,
+  }) => emit(
     DeviceToApp(
       platformId: virtual_car.kPlatformId,
       stateUpdate: StateUpdate(
-        systemState: SystemState(canAccess: can, phoneAccess: phone),
+        systemState: SystemState(
+          canAccess: can,
+          phoneAccess: phone,
+          wifi: wifi,
+          lte: lte,
+        ),
+      ),
+    ),
+  );
+
+  /// Answers the last command sent.
+  void succeed() => emit(
+    DeviceToApp(
+      commandResponse: CommandResponse(
+        messageId: sent.last.messageId,
+        success: true,
       ),
     ),
   );
@@ -168,6 +189,15 @@ CanAccessState _access(
 
 final _needsApproval = _access(
   CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_NOT_APPROVED,
+);
+
+final _approved = _access(
+  CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_APPROVED,
+);
+
+final _validated = PhoneAccessState(
+  trust: PhoneTrustLevel.PHONE_TRUST_LEVEL_VALIDATED,
+  carHasValidatedPhone: true,
 );
 
 /// Grants every permission `permission_handler` is asked for.
@@ -248,6 +278,17 @@ AppTokens _tokensOn(WidgetTester tester, Finder finder) =>
 
 Finder get _dashboard => find.byTooltip('Settings');
 
+Finder get _validationStep => find.text('Validate this phone');
+
+/// Skips the phone validation, the step after the approval for a phone that
+/// isn't validated yet.
+Future<void> _skipValidation(WidgetTester tester) async {
+  expect(_validationStep, findsOneWidget);
+  expect(_dashboard, findsNothing);
+  await tester.tap(find.text('Not now'));
+  await _advance(tester);
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -261,7 +302,7 @@ void main() {
       await _startApp(tester, _FakeBle(), _FakeTransport());
 
       expect(find.text('Pair your vehicle'), findsOneWidget);
-      expect(find.text('Step 1 of 3 · Find your vehicle'), findsOneWidget);
+      expect(find.text('Step 1 of 4 · Find your vehicle'), findsOneWidget);
       expect(find.text('Put your device in pairing mode'), findsOneWidget);
       expect(find.byTooltip('Close'), findsNothing);
       expect(
@@ -297,7 +338,7 @@ void main() {
       await _advance(tester);
 
       expect(find.text('No vehicle found'), findsOneWidget);
-      expect(find.text('Step 1 of 3 · Find your vehicle'), findsOneWidget);
+      expect(find.text('Step 1 of 4 · Find your vehicle'), findsOneWidget);
       expect(find.textContaining('see Help to reset'), findsOneWidget);
 
       await tester.tap(find.text('Try again'));
@@ -316,7 +357,7 @@ void main() {
       await _scan(tester, _FakeBle(name: ''), _FakeTransport());
 
       expect(find.text('Vehicle found'), findsOneWidget);
-      expect(find.text('Step 2 of 3 · Pair'), findsOneWidget);
+      expect(find.text('Step 2 of 4 · Pair'), findsOneWidget);
       expect(find.text(_id), findsOneWidget);
       expect(find.textContaining('not in pairing mode'), findsOneWidget);
       // The one in the header, and the one under the note.
@@ -340,7 +381,7 @@ void main() {
       await _pair(tester, _FakeBle(link: _Link.silent), _FakeTransport());
 
       expect(find.text('Pairing…'), findsOneWidget);
-      expect(find.text('Step 2 of 3 · Pair'), findsOneWidget);
+      expect(find.text('Step 2 of 4 · Pair'), findsOneWidget);
 
       await tester.pump(
         const Duration(seconds: virtual_car.kBlePairingWindowSeconds + 1),
@@ -359,7 +400,7 @@ void main() {
         await _advance(tester);
 
         expect(find.text('Pairing timed out'), findsOneWidget);
-        expect(find.text('Step 2 of 3 · Pair'), findsOneWidget);
+        expect(find.text('Step 2 of 4 · Pair'), findsOneWidget);
         expect(
           find.textContaining('pairing window is still open'),
           findsOneWidget,
@@ -409,7 +450,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(find.text('Connecting to your vehicle…'), findsOneWidget);
-      expect(find.text('Step 3 of 3 · Set up'), findsOneWidget);
+      expect(find.text('Step 3 of 4 · Set up'), findsOneWidget);
       expect(_dashboard, findsNothing);
       expect(
         _tokensOn(tester, find.text('Not now')).accent,
@@ -448,6 +489,7 @@ void main() {
         ),
       );
       await _advance(tester);
+      await _skipValidation(tester);
       expect(_dashboard, findsOneWidget);
     });
 
@@ -481,6 +523,7 @@ void main() {
 
         await tester.tap(find.text('Not now'));
         await _advance(tester);
+        await _skipValidation(tester);
         expect(_dashboard, findsOneWidget);
       },
     );
@@ -491,6 +534,7 @@ void main() {
 
       await tester.tap(find.text('Not now'));
       await _advance(tester);
+      await _skipValidation(tester);
 
       expect(_dashboard, findsOneWidget);
       expect(transport.sent, isEmpty);
@@ -500,10 +544,10 @@ void main() {
       final transport = _FakeTransport();
       await _pair(tester, _FakeBle(), transport);
 
-      transport.reportAccess(
-        can: _access(CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_APPROVED),
-      );
+      transport.reportAccess(can: _approved);
       await _advance(tester);
+      expect(find.text('Allow control of this car?'), findsNothing);
+      await _skipValidation(tester);
 
       expect(_dashboard, findsOneWidget);
     });
@@ -524,6 +568,177 @@ void main() {
       await _advance(tester);
 
       expect(find.text('Allow control of this car?'), findsNothing);
+      await _skipValidation(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('development firmware offers the dev unlock first', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      // The lock doesn't wait for the car to be identified.
+      transport.reportAccess(
+        can: CanAccessState(
+          platformConfirmed: true,
+          readOnly: true,
+          devLockAvailable: true,
+        ),
+      );
+      await _advance(tester);
+      expect(find.text('Unlock the developer write lock?'), findsOneWidget);
+
+      await tester.tap(find.text('Unlock'));
+      await _advance(tester);
+      expect(
+        transport.sent.single.systemCommand.setCanDevWriteUnlock.unlocked,
+        isTrue,
+      );
+      transport.succeed();
+      await _advance(tester);
+
+      // Back to waiting for the car, then on to the approval.
+      expect(find.text('Connecting to your vehicle…'), findsOneWidget);
+      transport.reportAccess(
+        can: _needsApproval.deepCopy()
+          ..devLockAvailable = true
+          ..devUnlocked = true,
+      );
+      await _advance(tester);
+      expect(find.text('Allow control of this car?'), findsOneWidget);
+
+      await tester.tap(find.text('Not now'));
+      await _advance(tester);
+      await _skipValidation(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('an unlocked dev lock skips the step', (tester) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _needsApproval.deepCopy()
+          ..devLockAvailable = true
+          ..devUnlocked = true,
+      );
+      await _advance(tester);
+
+      expect(find.text('Unlock the developer write lock?'), findsNothing);
+      expect(find.text('Allow control of this car?'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await _advance(tester);
+      await _skipValidation(tester);
+    });
+
+    testWidgets('a validated phone is offered Wi-Fi, and it can be skipped', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        wifi: WifiState(
+          connection: WifiConnection.WIFI_CONNECTION_NOT_CONFIGURED,
+        ),
+      );
+      await _advance(tester);
+
+      expect(_validationStep, findsNothing);
+      expect(find.text('Connect the device to Wi-Fi?'), findsOneWidget);
+      expect(find.text('Set up Wi-Fi'), findsOneWidget);
+
+      // Without a network, nothing can reach a broker: the set-up ends.
+      await tester.tap(find.text('Skip'));
+      await _advance(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('a device on Wi-Fi offers a broker or the home Wi-Fi only', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        wifi: WifiState(
+          ssid: 'Home',
+          passwordSet: true,
+          connection: WifiConnection.WIFI_CONNECTION_CONNECTED,
+          ipAddress: '192.168.1.20',
+        ),
+      );
+      await _advance(tester);
+
+      expect(find.text('Connect the device to Wi-Fi?'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
+      await _advance(tester);
+
+      expect(find.text('Reach the car from anywhere?'), findsOneWidget);
+      expect(find.text('Set up a broker'), findsOneWidget);
+      await tester.tap(find.text('Home Wi-Fi only'));
+      await _advance(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('the Wi-Fi screen leads back to the wizard', (tester) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        wifi: WifiState(
+          ssid: 'Home',
+          passwordSet: true,
+          connection: WifiConnection.WIFI_CONNECTION_CONNECTING,
+        ),
+      );
+      await _advance(tester);
+      await tester.tap(find.text('Change network'));
+      await _advance(tester);
+
+      expect(find.text('Wi-Fi'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(WifiScreen),
+          matching: find.widgetWithText(FilledButton, 'Continue'),
+        ),
+      );
+      await _advance(tester);
+      expect(find.text('Reach the car from anywhere?'), findsOneWidget);
+      await tester.tap(find.text('Home Wi-Fi only'));
+      await _advance(tester);
+      expect(_dashboard, findsOneWidget);
+
+      // The scan the screen asked for is never answered: let it time out.
+      await tester.pump(const Duration(seconds: 30));
+      await _advance(tester);
+    });
+
+    testWidgets('a device on LTE only offers a broker or Bluetooth only', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        lte: LteState(connection: LteConnection.LTE_CONNECTION_CONNECTED),
+      );
+      await _advance(tester);
+
+      expect(find.text('Connect the device to Wi-Fi?'), findsNothing);
+      expect(find.text('Set up remote access?'), findsOneWidget);
+      await tester.tap(find.text('Bluetooth only'));
+      await _advance(tester);
       expect(_dashboard, findsOneWidget);
     });
 
@@ -612,7 +827,7 @@ void main() {
     await _advance(tester);
 
     expect(find.text('HTTP Debug Transport'), findsOneWidget);
-    expect(find.text('Step 1 of 3 · Find your vehicle'), findsOneWidget);
+    expect(find.text('Step 1 of 4 · Find your vehicle'), findsOneWidget);
     expect(_button(tester, 'Pair').onPressed, isNull);
 
     await tester.tap(find.text('Back to BLE'));

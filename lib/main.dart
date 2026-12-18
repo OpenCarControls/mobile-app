@@ -19,6 +19,7 @@ import 'package:open_car_app/providers/can_bus_health_provider.dart';
 import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/device_network_provider.dart';
 import 'package:open_car_app/providers/mqtt_broker_device_provider.dart';
 import 'package:open_car_app/providers/notification_settings_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
@@ -118,6 +119,8 @@ class AppEntryRouter extends ConsumerWidget {
     // Bluetooth reach, and keeps the device's broker status from the start.
     ref.listen(mqttBrokerDeviceSyncProvider, (_, _) {});
     ref.listen(deviceMqttBrokerStateProvider, (_, _) {});
+    // Keeps the device's Wi-Fi and LTE status from the start of a connection.
+    ref.listen(deviceNetworkProvider, (_, _) {});
     // Keeps the state key current and shows the broker's retained state while
     // the car is offline.
     ref.listen(sealedStateProvider, (_, _) {});

@@ -8,7 +8,8 @@ import 'package:open_car_app/theme/app_tokens.dart';
 enum WizardStage {
   find('Find your vehicle'),
   pair('Pair'),
-  setUp('Set up');
+  setUp('Set up'),
+  connect('Connect');
 
   const WizardStage(this.label);
 
