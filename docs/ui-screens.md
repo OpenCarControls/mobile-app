@@ -10,8 +10,8 @@ The wizard (`PairingWizardScreen`) pairs a vehicle and then sets it up (see [BLE
 1.  **Unlock the developer write lock**, when the device reports the lock (development firmware) and it is locked. It doesn't wait for the car; once unlocked, the wizard waits for the car again. Without it, development firmware sends nothing to the car, the validation's code on the cluster included.
 2.  **Allow control**: the CAN read-write approval, when this car needs it and this phone may give it.
 3.  **Validate this phone**: opens [Phone validation](#phone-validation). The steps after it need a validated phone, so skipping it ends the wizard.
-4.  **Wi-Fi**, when the device has Wi-Fi: **Set up Wi-Fi** opens [Wi-Fi](#wi-fi). Once a network is set, the step shows it and its status, with **Continue** and **Change network**.
-5.  **Remote access**, when the device is on Wi-Fi (or has one set) or on LTE: **Set up a broker** opens [MQTT broker](#mqtt-broker); **Home Wi-Fi only** (LAN direct, which always runs on Wi-Fi) or, with LTE only, **Bluetooth only** skips it. Once a broker is set, the step shows it, with **Continue** and **Change broker**.
+4.  **Wi-Fi**, when the device has Wi-Fi: **Set up Wi-Fi** opens [Wi-Fi](#wi-fi), which comes back on its own once the device is on the network set there (or with its **Continue** button). Once a network is set, the step shows it and its status, with **Continue** and **Change network**.
+5.  **Remote access**, when the device is on Wi-Fi (or has one set) or on LTE: **Set up a broker** opens [MQTT broker](#mqtt-broker), which comes back once the broker is saved; **Home Wi-Fi only** (LAN direct, which always runs on Wi-Fi) or, with LTE only, **Bluetooth only** skips it. Once a broker is set, the step shows it, with **Continue** and **Change broker**.
 6.  **Notifications** (Android), once the vehicle has a broker and they are off: what they say and how often the app checks, with **Turn on notifications**.
 
 Every step but the last has **Not now** or **Skip**. If the car isn't identified in time, or the app is closed, settings and the dashboard's banners offer the same steps.

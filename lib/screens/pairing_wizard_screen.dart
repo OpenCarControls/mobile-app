@@ -701,13 +701,15 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   }
 
   Future<void> _openWifi() async {
-    await WifiScreen.open(context);
-    if (mounted) setState(() {});
+    final done = await WifiScreen.open(context, fromWizard: true);
+    if (!mounted) return;
+    done == true ? _leave() : setState(() {});
   }
 
   Future<void> _openBroker() async {
-    await MqttBrokerScreen.open(context);
-    if (mounted) setState(() {});
+    final done = await MqttBrokerScreen.open(context, fromWizard: true);
+    if (!mounted) return;
+    done == true ? _leave() : setState(() {});
   }
 
   Future<void> _turnOnNotifications() async {

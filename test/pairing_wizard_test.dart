@@ -686,6 +686,36 @@ void main() {
       expect(_dashboard, findsOneWidget);
     });
 
+    testWidgets('the Wi-Fi screen leads back to the wizard', (tester) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        wifi: WifiState(
+          ssid: 'Home',
+          passwordSet: true,
+          connection: WifiConnection.WIFI_CONNECTION_CONNECTING,
+        ),
+      );
+      await _advance(tester);
+      await tester.tap(find.text('Change network'));
+      await _advance(tester);
+
+      expect(find.text('Wi-Fi'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await _advance(tester);
+      expect(find.text('Reach the car from anywhere?'), findsOneWidget);
+      await tester.tap(find.text('Home Wi-Fi only'));
+      await _advance(tester);
+      expect(_dashboard, findsOneWidget);
+
+      // The scan the screen asked for is never answered: let it time out.
+      await tester.pump(const Duration(seconds: 30));
+      await _advance(tester);
+    });
+
     testWidgets('a device on LTE only offers a broker or Bluetooth only', (
       tester,
     ) async {

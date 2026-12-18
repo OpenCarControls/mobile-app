@@ -16,11 +16,20 @@ import 'package:open_car_app/widgets/settings_rows.dart';
 /// Opened from settings and from the setup wizard. See "Wi-Fi" in
 /// `docs/ui-screens.md`.
 class WifiScreen extends ConsumerStatefulWidget {
-  const WifiScreen({super.key});
+  const WifiScreen({super.key, this.fromWizard = false});
 
-  static Future<void> open(BuildContext context) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const WifiScreen()));
+  /// Opened from the setup wizard: the screen returns to it (with `true`)
+  /// once the device is on the network set here, and has a **Continue**
+  /// button once a network is set.
+  final bool fromWizard;
+
+  /// Opens the screen. Returns `true` when the wizard should move on.
+  static Future<bool?> open(BuildContext context, {bool fromWizard = false}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<bool>(
+          builder: (_) => WifiScreen(fromWizard: fromWizard),
+        ),
+      );
 
   @override
   ConsumerState<WifiScreen> createState() => _WifiScreenState();
@@ -85,6 +94,10 @@ class _WifiScreenState extends ConsumerState<WifiScreen> {
     await _save(result.$1, result.$2);
   }
 
+  /// A network was set from this screen: the wizard is returned to once the
+  /// device is on it.
+  bool _setHere = false;
+
   Future<void> _save(String ssid, String? password) async {
     setState(() {
       _saving = true;
@@ -92,6 +105,7 @@ class _WifiScreenState extends ConsumerState<WifiScreen> {
     });
     try {
       await ref.read(wifiActionsProvider).setNetwork(ssid, password: password);
+      _setHere = true;
     } catch (e) {
       if (mounted) setState(() => _error = _errorText(e, 'set the network'));
     } finally {
@@ -144,9 +158,30 @@ class _WifiScreenState extends ConsumerState<WifiScreen> {
     final tokens = context.tokens;
     final busy = _saving || _scanning;
     final canChange = bluetooth && validated;
+    if (widget.fromWizard) {
+      ref.listen(deviceNetworkProvider.select((n) => n.wifiConnected), (
+        was,
+        connected,
+      ) {
+        if (_setHere && connected && was != true && mounted) {
+          Navigator.of(context).pop(true);
+        }
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Wi-Fi')),
+      bottomNavigationBar: widget.fromWizard && (wifi?.hasSsid() ?? false)
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Continue'),
+                ),
+              ),
+            )
+          : null,
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -380,22 +415,27 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.ssid),
-      content: TextField(
-        controller: _password,
-        autofocus: true,
-        obscureText: _obscure,
-        autocorrect: false,
-        enableSuggestions: false,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          labelText: 'Password',
-          helperText: widget.keepStored
-              ? 'Leave empty to keep the saved password.'
-              : null,
-          suffixIcon: IconButton(
-            tooltip: _obscure ? 'Show' : 'Hide',
-            onPressed: () => setState(() => _obscure = !_obscure),
-            icon: Icon(_obscure ? Symbols.visibility : Symbols.visibility_off),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: TextField(
+          controller: _password,
+          autofocus: true,
+          obscureText: _obscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: 'Password',
+            helperText: widget.keepStored
+                ? 'Leave empty to keep the saved password.'
+                : null,
+            suffixIcon: IconButton(
+              tooltip: _obscure ? 'Show' : 'Hide',
+              onPressed: () => setState(() => _obscure = !_obscure),
+              icon: Icon(
+                _obscure ? Symbols.visibility : Symbols.visibility_off,
+              ),
+            ),
           ),
         ),
       ),
@@ -442,28 +482,31 @@ class _OtherNetworkDialogState extends State<_OtherNetworkDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Other network'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _ssid,
-            autofocus: true,
-            autocorrect: false,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Network name'),
-          ),
-          TextField(
-            controller: _password,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Password',
-              helperText: 'Empty for an open network.',
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _ssid,
+              autofocus: true,
+              autocorrect: false,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Network name'),
             ),
-          ),
-        ],
+            TextField(
+              controller: _password,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                helperText: 'Empty for an open network.',
+              ),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
