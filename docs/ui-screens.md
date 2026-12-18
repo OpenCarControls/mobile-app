@@ -16,7 +16,7 @@ The wizard (`PairingWizardScreen`) pairs a vehicle and then sets it up (see [BLE
 
 Every step but the last has **Not now** or **Skip**. If the car isn't identified in time, or the app is closed, settings and the dashboard's banners offer the same steps.
 
-*   **Frame:** the step title, **Help** at the top right (as today's app bar), and a segmented progress bar with a step label ("Step 2 of 3 · Pair"). A large icon medallion in the middle, a title and one short paragraph, and full-width buttons at the bottom. The stages are Find, Pair, Set up (the steps up to the validation) and Connect (Wi-Fi, remote access and notifications).
+*   **Frame:** the step title, **Help** at the top right (as today's app bar), and a segmented progress bar with a step label ("Step 2 of 4 · Pair"). A large icon medallion in the middle, a title and one short paragraph, and full-width buttons at the bottom. The stages are Find, Pair, Set up (the steps up to the validation) and Connect (Wi-Fi, remote access and notifications).
 *   **Steps in the mockup:**
     *   *Prompt:* "Put your device in pairing mode", with the button and the power-cycling case explained the way [Help](ble.md) does it, then **Start**.
     *   *Scanning:* pulsing rings around the Bluetooth icon, the time remaining, **Cancel**.

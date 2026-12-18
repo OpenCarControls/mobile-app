@@ -301,7 +301,7 @@ void main() {
       await _startApp(tester, _FakeBle(), _FakeTransport());
 
       expect(find.text('Pair your vehicle'), findsOneWidget);
-      expect(find.text('Step 1 of 3 · Find your vehicle'), findsOneWidget);
+      expect(find.text('Step 1 of 4 · Find your vehicle'), findsOneWidget);
       expect(find.text('Put your device in pairing mode'), findsOneWidget);
       expect(find.byTooltip('Close'), findsNothing);
       expect(
@@ -337,7 +337,7 @@ void main() {
       await _advance(tester);
 
       expect(find.text('No vehicle found'), findsOneWidget);
-      expect(find.text('Step 1 of 3 · Find your vehicle'), findsOneWidget);
+      expect(find.text('Step 1 of 4 · Find your vehicle'), findsOneWidget);
       expect(find.textContaining('see Help to reset'), findsOneWidget);
 
       await tester.tap(find.text('Try again'));
@@ -356,7 +356,7 @@ void main() {
       await _scan(tester, _FakeBle(name: ''), _FakeTransport());
 
       expect(find.text('Vehicle found'), findsOneWidget);
-      expect(find.text('Step 2 of 3 · Pair'), findsOneWidget);
+      expect(find.text('Step 2 of 4 · Pair'), findsOneWidget);
       expect(find.text(_id), findsOneWidget);
       expect(find.textContaining('not in pairing mode'), findsOneWidget);
       // The one in the header, and the one under the note.
@@ -380,7 +380,7 @@ void main() {
       await _pair(tester, _FakeBle(link: _Link.silent), _FakeTransport());
 
       expect(find.text('Pairing…'), findsOneWidget);
-      expect(find.text('Step 2 of 3 · Pair'), findsOneWidget);
+      expect(find.text('Step 2 of 4 · Pair'), findsOneWidget);
 
       await tester.pump(
         const Duration(seconds: virtual_car.kBlePairingWindowSeconds + 1),
@@ -399,7 +399,7 @@ void main() {
         await _advance(tester);
 
         expect(find.text('Pairing timed out'), findsOneWidget);
-        expect(find.text('Step 2 of 3 · Pair'), findsOneWidget);
+        expect(find.text('Step 2 of 4 · Pair'), findsOneWidget);
         expect(
           find.textContaining('pairing window is still open'),
           findsOneWidget,
@@ -449,7 +449,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(find.text('Connecting to your vehicle…'), findsOneWidget);
-      expect(find.text('Step 3 of 3 · Set up'), findsOneWidget);
+      expect(find.text('Step 3 of 4 · Set up'), findsOneWidget);
       expect(_dashboard, findsNothing);
       expect(
         _tokensOn(tester, find.text('Not now')).accent,
@@ -791,7 +791,7 @@ void main() {
     await _advance(tester);
 
     expect(find.text('HTTP Debug Transport'), findsOneWidget);
-    expect(find.text('Step 1 of 3 · Find your vehicle'), findsOneWidget);
+    expect(find.text('Step 1 of 4 · Find your vehicle'), findsOneWidget);
     expect(_button(tester, 'Pair').onPressed, isNull);
 
     await tester.tap(find.text('Back to BLE'));
