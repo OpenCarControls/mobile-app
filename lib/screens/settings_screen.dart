@@ -14,6 +14,7 @@ import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/device_network_provider.dart';
 import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/notification_settings_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
@@ -30,6 +31,7 @@ import 'package:open_car_app/screens/mqtt_broker_screen.dart';
 import 'package:open_car_app/screens/paired_phones_screen.dart';
 import 'package:open_car_app/screens/theme_gallery_screen.dart';
 import 'package:open_car_app/screens/vehicles_screen.dart';
+import 'package:open_car_app/screens/wifi_screen.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/transport/car_transport.dart';
@@ -178,8 +180,21 @@ class SettingsScreen extends ConsumerWidget {
       pairedVehicleProvider.select((v) => v?.manualLanAddress),
     );
     final broker = ref.watch(effectiveMqttBrokerSettingsProvider);
+    final wifi = bluetooth
+        ? ref.watch(deviceNetworkProvider.select((n) => n.wifi))
+        : null;
     return SettingsCard(
       children: [
+        if (wifi != null)
+          SettingsRow(
+            title: 'Wi-Fi network',
+            subtitle: 'The network the device joins',
+            value: wifi.hasSsid()
+                ? '${wifi.ssid} · ${wifiConnectionText(wifi)}'
+                : wifiConnectionText(wifi),
+            opensScreen: true,
+            onTap: () => WifiScreen.open(context),
+          ),
         if (bluetooth)
           SettingsRow(
             title: 'Paired phones',
@@ -223,6 +238,7 @@ class SettingsScreen extends ConsumerWidget {
 
   Widget _deviceCard(BuildContext context, WidgetRef ref) {
     final system = ref.watch(vehicleStateProvider.select((s) => s.system));
+    final lte = ref.watch(deviceNetworkProvider.select((n) => n.lte));
     String reported(String? value) =>
         value == null || value.isEmpty ? _notReported : value;
     return SettingsCard(
@@ -236,10 +252,13 @@ class SettingsScreen extends ConsumerWidget {
           title: 'Running for',
           value: reported(formatRunningTime(system?.uptimeS ?? 0)),
         ),
-        SettingsRow(
-          title: 'Mobile signal',
-          value: reported(formatMobileSignal(system?.lteRssi ?? 0)),
-        ),
+        if (lte != null)
+          SettingsRow(
+            title: 'Mobile data',
+            value: lte.connection == LteConnection.LTE_CONNECTION_CONNECTED
+                ? reported(formatMobileSignal(lte.rssiDbm))
+                : lteConnectionText(lte),
+          ),
         SettingsRow(
           title: 'Restart device',
           onTap: () => _restart(context, ref),

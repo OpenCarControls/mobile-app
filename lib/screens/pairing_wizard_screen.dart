@@ -8,6 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:open_car_app/providers/ble_pairing_connect.dart';
 import 'package:open_car_app/providers/can_access_provider.dart';
+import 'package:open_car_app/providers/device_network_provider.dart';
+import 'package:open_car_app/providers/mqtt_relay_provider.dart';
+import 'package:open_car_app/providers/notification_settings_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
 import 'package:open_car_app/cars/virtual_car/constants.g.dart';
@@ -17,7 +20,10 @@ import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/screens/help_screen.dart';
+import 'package:open_car_app/screens/mqtt_broker_screen.dart';
+import 'package:open_car_app/screens/phone_validation_screen.dart';
 import 'package:open_car_app/screens/theme_gallery_screen.dart';
+import 'package:open_car_app/screens/wifi_screen.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_theme.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
@@ -48,8 +54,25 @@ enum _Step {
   /// Paired; waiting for the device to report what still needs setting up.
   connecting,
 
+  /// Development firmware only: unlock the developer write lock, so the
+  /// device may send on the bus (phone validation included). Can be skipped.
+  devUnlock,
+
   /// The CAN read-write approval. Can be skipped.
   approval,
+
+  /// Validate this phone in the car. Can be skipped, and then so are the
+  /// steps that need it (Wi-Fi, remote access).
+  validation,
+
+  /// Connect the device to Wi-Fi. Can be skipped.
+  wifi,
+
+  /// A broker for access from anywhere, or the home network only.
+  remoteAccess,
+
+  /// Offer notifications, once the vehicle has a broker (Android).
+  notifications,
 
   /// Fatal error; user can retry.
   error,
@@ -94,9 +117,19 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   bool _paired = false;
   bool _finished = false;
   bool _acknowledged = false;
-  bool _approving = false;
-  String? _approvalError;
+
+  /// A step's command or screen is in progress.
+  bool _working = false;
+
+  /// What went wrong on the current step, from the device.
+  String? _stepError;
   Timer? _setupTimer;
+
+  /// The set-up steps shown and left (done or skipped): they don't come back.
+  final _left = <_Step>{};
+
+  /// The wait for the car to be identified is over (or never needed).
+  bool _carWaitOver = false;
 
   // Scan countdown
   int _remainingSeconds = kBleScanTimeoutSeconds;
@@ -527,61 +560,174 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     });
     ref.listenManual(canAccessStateProvider, (_, _) => _onAccessChanged());
     ref.listenManual(phoneAccessStateProvider, (_, _) => _onAccessChanged());
-    _setupTimer = Timer(const Duration(seconds: _setupWaitSeconds), () {
-      if (_step == _Step.connecting) _finishSetup();
-    });
+    _waitForCar();
     _onAccessChanged();
   }
 
-  /// Decides what the approval step does, from what the device reports on the
-  /// connection the app has just opened.
-  void _onAccessChanged() {
-    if (_finished || _approving) return;
-    if (_step != _Step.connecting && _step != _Step.approval) return;
+  /// Waits up to [_setupWaitSeconds] for the device to report its access
+  /// and identify the car, which the approval and validation need.
+  void _waitForCar() {
+    _carWaitOver = false;
+    _setupTimer?.cancel();
+    _setupTimer = Timer(const Duration(seconds: _setupWaitSeconds), () {
+      _carWaitOver = true;
+      if (_step == _Step.connecting) _next();
+    });
+  }
 
-    // The device would refuse this phone the approval.
+  /// Moves on from the connecting step once the device says enough.
+  void _onAccessChanged() {
+    if (_finished || _step != _Step.connecting) return;
+    final access = ref.read(canAccessStateProvider);
+    if (access == null) return;
+    // The dev lock doesn't need the car; everything after it does.
+    final needsDevUnlock =
+        !_left.contains(_Step.devUnlock) &&
+        access.devLockAvailable &&
+        !access.devUnlocked;
+    if (needsDevUnlock || access.carIdentityConfirmed) {
+      // After the rest of the same message (the device's network) is read.
+      scheduleMicrotask(() {
+        if (_step == _Step.connecting) _next();
+      });
+    }
+    // Otherwise the car isn't identified yet: wait, up to the timer. The
+    // dashboard's banners offer the same steps once it is.
+  }
+
+  /// Shows the next set-up step this vehicle and phone need, or ends the
+  /// wizard when none is left.
+  void _next() {
+    if (_finished || !mounted) return;
+    final access = ref.read(canAccessStateProvider);
     final phone = ref.read(phoneAccessStateProvider);
-    if (phone != null && isOutrankedByValidatedPhone(phone)) {
+    final network = ref.read(deviceNetworkProvider);
+    final validated =
+        phone?.trust == PhoneTrustLevel.PHONE_TRUST_LEVEL_VALIDATED;
+    bool open(_Step step) => !_left.contains(step);
+
+    _Step? step;
+    if (open(_Step.devUnlock) &&
+        access != null &&
+        access.devLockAvailable &&
+        !access.devUnlocked) {
+      step = _Step.devUnlock;
+    } else if (!_carWaitOver &&
+        !validated &&
+        (access == null || !access.carIdentityConfirmed)) {
+      // Back from the dev lock before the car is identified: wait for it.
+      setState(() => _step = _Step.connecting);
+      if (!(_setupTimer?.isActive ?? false)) _waitForCar();
+      return;
+    } else if (open(_Step.approval) &&
+        access != null &&
+        canAccessNeedsApproval(access) &&
+        !(phone != null && isOutrankedByValidatedPhone(phone))) {
+      step = _Step.approval;
+    } else if (open(_Step.validation) &&
+        !validated &&
+        access != null &&
+        access.carIdentityConfirmed) {
+      step = _Step.validation;
+    } else if (open(_Step.wifi) && validated && network.wifi != null) {
+      step = _Step.wifi;
+    } else if (open(_Step.remoteAccess) &&
+        validated &&
+        (network.online || (network.wifi?.hasSsid() ?? false))) {
+      step = _Step.remoteAccess;
+    } else if (open(_Step.notifications) &&
+        ref.read(notificationsSupportedProvider) &&
+        ref.read(effectiveMqttBrokerSettingsProvider) != null &&
+        !ref.read(notificationSettingsProvider.notifier).current) {
+      step = _Step.notifications;
+    }
+
+    _setupTimer?.cancel();
+    if (step == null) {
       _finishSetup();
       return;
     }
-
-    if (_step != _Step.connecting) return;
-    final access = ref.read(canAccessStateProvider);
-    if (access == null) return;
-    if (canAccessNeedsApproval(access)) {
-      _setupTimer?.cancel();
-      setState(() => _step = _Step.approval);
-    } else if (access.approval ==
-            CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_APPROVED ||
-        access.approval ==
-            CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_AWAITING_CAR) {
-      _finishSetup();
-    }
-    // Otherwise the car isn't identified yet: wait, up to the timer. The
-    // dashboard's banner offers the approval once it is.
+    setState(() {
+      _step = step!;
+      _working = false;
+      _stepError = null;
+    });
   }
 
-  Future<void> _approve() async {
+  /// Leaves the current step, done or skipped, for the next one.
+  void _leave() {
+    _left.add(_step);
+    _next();
+  }
+
+  /// Runs a step's [action], showing the device's reason if it fails. Leaves
+  /// the step when it succeeds and [leave] is set.
+  Future<void> _run(Future<void> Function() action, {bool leave = true}) async {
     setState(() {
-      _approving = true;
-      _approvalError = null;
+      _working = true;
+      _stepError = null;
     });
     try {
-      await ref.read(canAccessActionsProvider).setApproval(true);
-      if (mounted) _finishSetup();
+      await action();
+      if (!mounted) return;
+      setState(() => _working = false);
+      if (leave) _leave();
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _approving = false;
-          _approvalError = '$e';
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _stepError = '$e';
+      });
     }
   }
 
-  /// The approval is done or skipped. The phone is validated from the
-  /// dashboard, which offers it next.
+  Future<void> _unlockDevLock() =>
+      _run(() => ref.read(canAccessActionsProvider).setDevWriteUnlocked(true));
+
+  Future<void> _approve() =>
+      _run(() => ref.read(canAccessActionsProvider).setApproval(true));
+
+  Future<void> _validate() async {
+    await PhoneValidationScreen.open(context);
+    if (!mounted) return;
+    final validated =
+        ref.read(phoneAccessStateProvider)?.trust ==
+        PhoneTrustLevel.PHONE_TRUST_LEVEL_VALIDATED;
+    if (validated) {
+      _leave();
+    } else {
+      setState(() => _stepError = 'This phone is not validated yet.');
+    }
+  }
+
+  Future<void> _openWifi() async {
+    await WifiScreen.open(context);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openBroker() async {
+    await MqttBrokerScreen.open(context);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _turnOnNotifications() async {
+    final on = await ref
+        .read(notificationSettingsProvider.notifier)
+        .setCurrent(true);
+    if (!mounted) return;
+    if (on) {
+      _leave();
+    } else {
+      setState(
+        () => _stepError =
+            'Allow notifications for this app in Android settings to turn '
+            'them on.',
+      );
+    }
+  }
+
+  /// The set-up is done or skipped. What was skipped can be done later from
+  /// settings and the dashboard's banners.
   void _finishSetup() {
     if (_finished) return;
     _finished = true;
@@ -607,7 +753,13 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   WizardStage get _stage => switch (_step) {
     _Step.prompt || _Step.scanning => WizardStage.find,
     _Step.found || _Step.pairing => WizardStage.pair,
-    _Step.connecting || _Step.approval => WizardStage.setUp,
+    _Step.connecting ||
+    _Step.devUnlock ||
+    _Step.approval ||
+    _Step.validation => WizardStage.setUp,
+    _Step.wifi ||
+    _Step.remoteAccess ||
+    _Step.notifications => WizardStage.connect,
     _Step.error => _errorStage,
   };
 
@@ -642,7 +794,12 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
         _Step.found => _buildFound(),
         _Step.pairing => _buildPairing(),
         _Step.connecting => _buildConnecting(),
+        _Step.devUnlock => _buildDevUnlock(),
         _Step.approval => _buildApproval(),
+        _Step.validation => _buildValidation(),
+        _Step.wifi => _buildWifi(),
+        _Step.remoteAccess => _buildRemoteAccess(),
+        _Step.notifications => _buildNotifications(),
         _Step.error => _buildError(),
       },
     );
@@ -787,21 +944,164 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       content: [
         _ApprovalCard(
           acknowledged: _acknowledged,
-          onChanged: _approving
+          onChanged: _working
               ? null
               : (value) => setState(() => _acknowledged = value ?? false),
-          error: _approvalError,
+          error: _stepError,
         ),
       ],
       actions: [
         WizardPrimaryButton(
           label: 'Allow control',
-          onPressed: _acknowledged && !_approving ? _approve : null,
+          onPressed: _acknowledged && !_working ? _approve : null,
         ),
         WizardSecondaryButton(
           label: 'Not now',
-          onPressed: _approving ? null : _finishSetup,
+          onPressed: _working ? null : _leave,
         ),
+      ],
+    );
+  }
+
+  /// The device's reason for the current step's failure, if any.
+  List<Widget> get _errorNote => [
+    if (_stepError case final error?) WizardNote(error),
+  ];
+
+  Widget _buildDevUnlock() {
+    return _frame(
+      medallion: const WizardMedallion(icon: Symbols.lock_open),
+      title: 'Unlock the developer write lock?',
+      body:
+          'This device runs development firmware. It sends nothing to the '
+          'car, validation codes included, until the lock is unlocked. It '
+          'locks again every time the device restarts.',
+      content: _errorNote,
+      actions: [
+        WizardPrimaryButton(
+          label: 'Unlock',
+          onPressed: _working ? null : _unlockDevLock,
+        ),
+        WizardSecondaryButton(
+          label: 'Not now',
+          onPressed: _working ? null : _leave,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildValidation() {
+    return _frame(
+      medallion: const WizardMedallion(icon: Symbols.verified_user),
+      title: 'Validate this phone',
+      body:
+          'Prove in the car that this phone is yours. It can then send '
+          "commands, and set up the device's Wi-Fi and remote access.",
+      content: _errorNote,
+      actions: [
+        WizardPrimaryButton(label: 'Validate', onPressed: _validate),
+        WizardSecondaryButton(label: 'Not now', onPressed: _leave),
+      ],
+    );
+  }
+
+  Widget _buildWifi() {
+    final wifi = ref.watch(deviceNetworkProvider.select((n) => n.wifi));
+    final configured = wifi != null && wifi.hasSsid();
+    return _frame(
+      medallion: const WizardMedallion(icon: Symbols.wifi),
+      title: 'Connect the device to Wi-Fi?',
+      body:
+          'On Wi-Fi, the app reaches the car from anywhere on that network, '
+          'with nothing else to set up, and the device can reach an MQTT '
+          'broker.',
+      content: [
+        if (configured)
+          WizardCard(
+            child: _StatusLine(
+              icon: Symbols.wifi,
+              title: wifi.ssid,
+              status: wifiConnectionText(wifi),
+            ),
+          ),
+      ],
+      actions: configured
+          ? [
+              WizardPrimaryButton(label: 'Continue', onPressed: _leave),
+              WizardSecondaryButton(
+                label: 'Change network',
+                onPressed: _openWifi,
+              ),
+            ]
+          : [
+              WizardPrimaryButton(label: 'Set up Wi-Fi', onPressed: _openWifi),
+              WizardSecondaryButton(label: 'Skip', onPressed: _leave),
+            ],
+    );
+  }
+
+  Widget _buildRemoteAccess() {
+    final network = ref.watch(deviceNetworkProvider);
+    final broker = ref.watch(effectiveMqttBrokerSettingsProvider);
+    final wifi = network.onLan || (network.wifi?.hasSsid() ?? false);
+    if (broker != null) {
+      return _frame(
+        medallion: const WizardMedallion(icon: Symbols.public),
+        title: 'Remote access is set up',
+        body:
+            'Away from the car, the app reaches it through your MQTT broker. '
+            'You can change it later in settings.',
+        content: [
+          WizardCard(
+            child: _StatusLine(
+              icon: Symbols.dns,
+              title: broker.address?.host ?? 'MQTT broker',
+              status: 'Broker',
+            ),
+          ),
+        ],
+        actions: [
+          WizardPrimaryButton(label: 'Continue', onPressed: _leave),
+          WizardSecondaryButton(label: 'Change broker', onPressed: _openBroker),
+        ],
+      );
+    }
+    return _frame(
+      medallion: const WizardMedallion(icon: Symbols.public),
+      title: wifi ? 'Reach the car from anywhere?' : 'Set up remote access?',
+      body: wifi
+          ? 'On the same Wi-Fi as the device, the app reaches the car '
+                'directly. To reach it from anywhere else, add an MQTT broker '
+                'you run, like Mosquitto. It only relays encrypted messages: '
+                "it can't read the car's state or send it commands."
+          : 'On mobile data, the app reaches the car through an MQTT broker '
+                'you run, like Mosquitto. It only relays encrypted messages: '
+                "it can't read the car's state or send it commands.",
+      actions: [
+        WizardPrimaryButton(label: 'Set up a broker', onPressed: _openBroker),
+        WizardSecondaryButton(
+          label: wifi ? 'Home Wi-Fi only' : 'Bluetooth only',
+          onPressed: _leave,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNotifications() {
+    return _frame(
+      medallion: const WizardMedallion(icon: Symbols.notifications),
+      title: 'Get notified?',
+      body:
+          'The app checks the car about every 15 minutes through your broker '
+          'and tells you when charging finishes or stops, and when the '
+          'battery is low.',
+      content: _errorNote,
+      actions: [
+        WizardPrimaryButton(
+          label: 'Turn on notifications',
+          onPressed: _turnOnNotifications,
+        ),
+        WizardSecondaryButton(label: 'Not now', onPressed: _leave),
       ],
     );
   }
@@ -866,6 +1166,35 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
         WizardSecondaryButton(
           label: 'Back to BLE',
           onPressed: () => setState(() => _httpMode = false),
+        ),
+      ],
+    );
+  }
+}
+
+/// A network the device is on, and how it is doing.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({
+    required this.icon,
+    required this.title,
+    required this.status,
+  });
+
+  final IconData icon;
+  final String title;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Row(
+      spacing: 12,
+      children: [
+        Icon(icon, color: tokens.accent),
+        Expanded(child: Text(title, style: AppTextStyles.wizardButton)),
+        Text(
+          status,
+          style: AppTextStyles.caption.copyWith(color: tokens.textSecondary),
         ),
       ],
     );

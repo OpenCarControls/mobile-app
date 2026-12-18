@@ -134,11 +134,31 @@ class _FakeTransport implements CarTransport {
 
   void emit(DeviceToApp message) => _controller.add(message);
 
-  void reportAccess({CanAccessState? can, PhoneAccessState? phone}) => emit(
+  void reportAccess({
+    CanAccessState? can,
+    PhoneAccessState? phone,
+    WifiState? wifi,
+    LteState? lte,
+  }) => emit(
     DeviceToApp(
       platformId: virtual_car.kPlatformId,
       stateUpdate: StateUpdate(
-        systemState: SystemState(canAccess: can, phoneAccess: phone),
+        systemState: SystemState(
+          canAccess: can,
+          phoneAccess: phone,
+          wifi: wifi,
+          lte: lte,
+        ),
+      ),
+    ),
+  );
+
+  /// Answers the last command sent.
+  void succeed() => emit(
+    DeviceToApp(
+      commandResponse: CommandResponse(
+        messageId: sent.last.messageId,
+        success: true,
       ),
     ),
   );
@@ -168,6 +188,15 @@ CanAccessState _access(
 
 final _needsApproval = _access(
   CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_NOT_APPROVED,
+);
+
+final _approved = _access(
+  CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_APPROVED,
+);
+
+final _validated = PhoneAccessState(
+  trust: PhoneTrustLevel.PHONE_TRUST_LEVEL_VALIDATED,
+  carHasValidatedPhone: true,
 );
 
 /// Grants every permission `permission_handler` is asked for.
@@ -247,6 +276,17 @@ AppTokens _tokensOn(WidgetTester tester, Finder finder) =>
     tester.element(finder).tokens;
 
 Finder get _dashboard => find.byTooltip('Settings');
+
+Finder get _validationStep => find.text('Validate this phone');
+
+/// Skips the phone validation, the step after the approval for a phone that
+/// isn't validated yet.
+Future<void> _skipValidation(WidgetTester tester) async {
+  expect(_validationStep, findsOneWidget);
+  expect(_dashboard, findsNothing);
+  await tester.tap(find.text('Not now'));
+  await _advance(tester);
+}
 
 void main() {
   setUp(() {
@@ -448,6 +488,7 @@ void main() {
         ),
       );
       await _advance(tester);
+      await _skipValidation(tester);
       expect(_dashboard, findsOneWidget);
     });
 
@@ -481,6 +522,7 @@ void main() {
 
         await tester.tap(find.text('Not now'));
         await _advance(tester);
+        await _skipValidation(tester);
         expect(_dashboard, findsOneWidget);
       },
     );
@@ -491,6 +533,7 @@ void main() {
 
       await tester.tap(find.text('Not now'));
       await _advance(tester);
+      await _skipValidation(tester);
 
       expect(_dashboard, findsOneWidget);
       expect(transport.sent, isEmpty);
@@ -500,10 +543,10 @@ void main() {
       final transport = _FakeTransport();
       await _pair(tester, _FakeBle(), transport);
 
-      transport.reportAccess(
-        can: _access(CanReadWriteApproval.CAN_READ_WRITE_APPROVAL_APPROVED),
-      );
+      transport.reportAccess(can: _approved);
       await _advance(tester);
+      expect(find.text('Allow control of this car?'), findsNothing);
+      await _skipValidation(tester);
 
       expect(_dashboard, findsOneWidget);
     });
@@ -524,6 +567,142 @@ void main() {
       await _advance(tester);
 
       expect(find.text('Allow control of this car?'), findsNothing);
+      await _skipValidation(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('development firmware offers the dev unlock first', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      // The lock doesn't wait for the car to be identified.
+      transport.reportAccess(
+        can: CanAccessState(
+          platformConfirmed: true,
+          readOnly: true,
+          devLockAvailable: true,
+        ),
+      );
+      await _advance(tester);
+      expect(find.text('Unlock the developer write lock?'), findsOneWidget);
+
+      await tester.tap(find.text('Unlock'));
+      await _advance(tester);
+      expect(
+        transport.sent.single.systemCommand.setCanDevWriteUnlock.unlocked,
+        isTrue,
+      );
+      transport.succeed();
+      await _advance(tester);
+
+      // Back to waiting for the car, then on to the approval.
+      expect(find.text('Connecting to your vehicle…'), findsOneWidget);
+      transport.reportAccess(
+        can: _needsApproval.deepCopy()
+          ..devLockAvailable = true
+          ..devUnlocked = true,
+      );
+      await _advance(tester);
+      expect(find.text('Allow control of this car?'), findsOneWidget);
+
+      await tester.tap(find.text('Not now'));
+      await _advance(tester);
+      await _skipValidation(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('an unlocked dev lock skips the step', (tester) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _needsApproval.deepCopy()
+          ..devLockAvailable = true
+          ..devUnlocked = true,
+      );
+      await _advance(tester);
+
+      expect(find.text('Unlock the developer write lock?'), findsNothing);
+      expect(find.text('Allow control of this car?'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await _advance(tester);
+      await _skipValidation(tester);
+    });
+
+    testWidgets('a validated phone is offered Wi-Fi, and it can be skipped', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        wifi: WifiState(
+          connection: WifiConnection.WIFI_CONNECTION_NOT_CONFIGURED,
+        ),
+      );
+      await _advance(tester);
+
+      expect(_validationStep, findsNothing);
+      expect(find.text('Connect the device to Wi-Fi?'), findsOneWidget);
+      expect(find.text('Set up Wi-Fi'), findsOneWidget);
+
+      // Without a network, nothing can reach a broker: the set-up ends.
+      await tester.tap(find.text('Skip'));
+      await _advance(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('a device on Wi-Fi offers a broker or the home Wi-Fi only', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        wifi: WifiState(
+          ssid: 'Home',
+          passwordSet: true,
+          connection: WifiConnection.WIFI_CONNECTION_CONNECTED,
+          ipAddress: '192.168.1.20',
+        ),
+      );
+      await _advance(tester);
+
+      expect(find.text('Connect the device to Wi-Fi?'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
+      await _advance(tester);
+
+      expect(find.text('Reach the car from anywhere?'), findsOneWidget);
+      expect(find.text('Set up a broker'), findsOneWidget);
+      await tester.tap(find.text('Home Wi-Fi only'));
+      await _advance(tester);
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('a device on LTE only offers a broker or Bluetooth only', (
+      tester,
+    ) async {
+      final transport = _FakeTransport();
+      await _pair(tester, _FakeBle(), transport);
+
+      transport.reportAccess(
+        can: _approved,
+        phone: _validated,
+        lte: LteState(connection: LteConnection.LTE_CONNECTION_CONNECTED),
+      );
+      await _advance(tester);
+
+      expect(find.text('Connect the device to Wi-Fi?'), findsNothing);
+      expect(find.text('Set up remote access?'), findsOneWidget);
+      await tester.tap(find.text('Bluetooth only'));
+      await _advance(tester);
       expect(_dashboard, findsOneWidget);
     });
 
