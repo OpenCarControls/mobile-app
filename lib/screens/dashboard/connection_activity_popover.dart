@@ -15,7 +15,7 @@ import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_header.dart'
-    show formatUpdatedAgo;
+    show formatSince, formatUpdatedAgo;
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/transport/car_transport.dart';
@@ -195,7 +195,8 @@ class _ContentState extends ConsumerState<_Content> {
     );
   }
 
-  /// "For 12 min · last update just now", as far as it is known.
+  /// "For 12 min · last seen just now · car asleep since 23:24 · unchanged
+  /// since 23:24", as far as it is known.
   String? _statusDetail(
     VehicleSnapshot snapshot,
     List<ConnectionActivityEntry> entries,
@@ -209,7 +210,11 @@ class _ContentState extends ConsumerState<_Content> {
         minutes < 1
             ? 'for less than a minute'
             : 'for ${formatMinutes(minutes)}',
-      if (updated != null) 'last update ${formatUpdatedAgo(updated, now)}',
+      if (updated != null) 'last seen ${formatUpdatedAgo(updated, now)}',
+      if (snapshot.carDataAt case final data? when snapshot.isCarAsleep)
+        'car asleep since ${formatSince(data, now)}',
+      if (snapshot.stateChangedAt case final changed?)
+        'unchanged since ${formatSince(changed, now)}',
     ];
     if (parts.isEmpty) return null;
     final text = parts.join(' · ');

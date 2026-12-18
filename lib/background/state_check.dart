@@ -54,9 +54,10 @@ typedef RetainedStateReader =
       String topic,
     );
 
-/// Posts a notification; a later one with the same [id] replaces it.
+/// Posts a notification; a later one with the same [id] replaces it. [when]
+/// is the time it shows, when the change happened (now if null).
 typedef NotificationPoster =
-    Future<void> Function(int id, String title, String body);
+    Future<void> Function(int id, String title, String body, {DateTime? when});
 
 /// Connects with a client from [clientFactory], subscribes to [topic], and
 /// returns the first message on it, the retained one. Always disconnects.
@@ -194,11 +195,20 @@ class StateCheck {
       snapshot(basic),
     );
     final name = pairedVehicleName(vehicle, definitions);
+    // When the change happened (charging finished at 21:10), not when this
+    // check noticed it: the device says since when the state is unchanged.
+    final vehicleState = message.stateUpdate.vehicleState;
+    final changedAt = vehicleState.hasBasicStateUnchangedMs()
+        ? opened.takenAt.subtract(
+            Duration(milliseconds: vehicleState.basicStateUnchangedMs.toInt()),
+          )
+        : null;
     for (final notification in notifications) {
       await post(
         notificationId(key, notification.ruleId),
         name,
         '${notification.title}. ${notification.body}',
+        when: changedAt,
       );
     }
   }
@@ -233,17 +243,18 @@ class VehicleAlerts {
     return await android.requestNotificationsPermission() ?? false;
   }
 
-  Future<void> show(int id, String title, String body) async {
+  Future<void> show(int id, String title, String body, {DateTime? when}) async {
     await _initialize();
     await _plugin.show(
       id: id,
       title: title,
       body: body,
-      notificationDetails: const NotificationDetails(
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
           _channelName,
           channelDescription: _channelDescription,
+          when: when?.millisecondsSinceEpoch,
         ),
       ),
     );

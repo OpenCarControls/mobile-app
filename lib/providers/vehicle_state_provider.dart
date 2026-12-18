@@ -55,6 +55,15 @@ class VehicleSnapshot {
   /// paired vehicle. Its messages are ignored until the user re-pairs.
   final int? mismatchedPlatformId;
 
+  /// Since when the basic state is unchanged, as of [lastUpdated]
+  /// (`VehicleState.basic_state_unchanged_ms`, see the contracts'
+  /// `docs/state-freshness.md`). Null when the device didn't say.
+  final DateTime? stateChangedAt;
+
+  /// When the car last sent data, as of [lastUpdated]
+  /// (`VehicleState.car_data_age_ms`). Null when the device didn't say.
+  final DateTime? carDataAt;
+
   const VehicleSnapshot({
     required this.basicState,
     required this.advancedState,
@@ -63,7 +72,20 @@ class VehicleSnapshot {
     this.isAdvancedStateLive = false,
     this.isStateLive = false,
     this.mismatchedPlatformId,
+    this.stateChangedAt,
+    this.carDataAt,
   });
+
+  /// Whether the car was asleep (or its bus silent) when the state was
+  /// last vouched for: it hadn't sent data for more than [kCarQuietAfter].
+  /// The state is then what the car last reported before going quiet.
+  bool get isCarAsleep {
+    final updated = lastUpdated;
+    final data = carDataAt;
+    return updated != null &&
+        data != null &&
+        updated.difference(data) > kCarQuietAfter;
+  }
 
   VehicleSnapshot copyWith({
     GeneratedMessage? basicState,
@@ -82,9 +104,49 @@ class VehicleSnapshot {
       isAdvancedStateLive: isAdvancedStateLive ?? this.isAdvancedStateLive,
       isStateLive: isStateLive ?? this.isStateLive,
       mismatchedPlatformId: mismatchedPlatformId ?? this.mismatchedPlatformId,
+      stateChangedAt: stateChangedAt,
+      carDataAt: carDataAt,
     );
   }
+
+  /// This snapshot with [stateChangedAt] and [carDataAt] replaced, null
+  /// included.
+  VehicleSnapshot withFreshness({
+    required DateTime? stateChangedAt,
+    required DateTime? carDataAt,
+  }) => VehicleSnapshot(
+    basicState: basicState,
+    advancedState: advancedState,
+    system: system,
+    lastUpdated: lastUpdated,
+    isAdvancedStateLive: isAdvancedStateLive,
+    isStateLive: isStateLive,
+    mismatchedPlatformId: mismatchedPlatformId,
+    stateChangedAt: stateChangedAt,
+    carDataAt: carDataAt,
+  );
 }
+
+/// A car that hasn't sent data for longer than this is asleep, or its bus
+/// silent: an awake car sends many frames a second, and the device reports a
+/// state at least every 5 s.
+const kCarQuietAfter = Duration(seconds: 15);
+
+/// When the basic state in [vehicle] last changed, and when the car last sent
+/// data, from its ages counted back from [at] (the time of its message).
+({DateTime? stateChangedAt, DateTime? carDataAt}) freshnessOf(
+  VehicleState vehicle,
+  DateTime at,
+) => (
+  stateChangedAt: vehicle.hasBasicStateUnchangedMs()
+      ? at.subtract(
+          Duration(milliseconds: vehicle.basicStateUnchangedMs.toInt()),
+        )
+      : null,
+  carDataAt: vehicle.hasCarDataAgeMs()
+      ? at.subtract(Duration(milliseconds: vehicle.carDataAgeMs.toInt()))
+      : null,
+);
 
 /// The device answered a command with a failure. `toString` gives its reason,
 /// so this can be shown as it is.
@@ -260,6 +322,7 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
 
     final update = msg.stateUpdate;
     var current = state;
+    final receivedAt = DateTime.now();
 
     if (update.hasVehicleState()) {
       final vs = update.vehicleState;
@@ -269,7 +332,15 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
         final merged = vehicle.decodeBasicState(const [])
           ..mergeFromMessage(current.basicState)
           ..mergeFromBuffer(vs.basicStateBytes);
-        current = current.copyWith(basicState: merged);
+        // Dated by when it arrived, not by the device's clock, which may be
+        // wrong or unknown: a live link's delay is small next to these ages.
+        final freshness = freshnessOf(vs, receivedAt);
+        current = current
+            .copyWith(basicState: merged)
+            .withFreshness(
+              stateChangedAt: freshness.stateChangedAt,
+              carDataAt: freshness.carDataAt,
+            );
       }
 
       if (vs.advancedStateBytes.isNotEmpty) {
@@ -291,7 +362,7 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
       _rememberLanAddress(update.systemState);
     }
 
-    current = current.copyWith(lastUpdated: DateTime.now(), isStateLive: true);
+    current = current.copyWith(lastUpdated: receivedAt, isStateLive: true);
     // Persist isAdvancedStateLive=false so a restored cache never starts live.
     _lastSnapshot = current;
     state = current;
@@ -329,10 +400,13 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
     final merged = vehicle.decodeBasicState(const [])
       ..mergeFromMessage(state.basicState)
       ..mergeFromBuffer(update.vehicleState.basicStateBytes);
-    final current = state.copyWith(
-      basicState: merged,
-      lastUpdated: takenAt.toLocal(),
-    );
+    final freshness = freshnessOf(update.vehicleState, takenAt.toLocal());
+    final current = state
+        .copyWith(basicState: merged, lastUpdated: takenAt.toLocal())
+        .withFreshness(
+          stateChangedAt: freshness.stateChangedAt,
+          carDataAt: freshness.carDataAt,
+        );
     _lastSnapshot = current;
     state = current;
     ref
@@ -376,6 +450,10 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
       final lastUpdated = DateTime.tryParse(
         (json['lastUpdated'] as String?) ?? '',
       );
+      final stateChangedAt = DateTime.tryParse(
+        (json['stateChangedAt'] as String?) ?? '',
+      );
+      final carDataAt = DateTime.tryParse((json['carDataAt'] as String?) ?? '');
       // Only apply if the provider is still alive, no live update arrived
       // first and the vehicle hasn't changed.
       if (!ref.mounted ||
@@ -388,6 +466,8 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
         advancedState: advancedState,
         system: system,
         lastUpdated: lastUpdated,
+        stateChangedAt: stateChangedAt,
+        carDataAt: carDataAt,
       );
       state = _lastSnapshot!;
     } catch (e) {
@@ -412,6 +492,10 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
           'systemStateBytes': base64Encode(snapshot.system!.writeToBuffer()),
         if (snapshot.lastUpdated != null)
           'lastUpdated': snapshot.lastUpdated!.toUtc().toIso8601String(),
+        if (snapshot.stateChangedAt != null)
+          'stateChangedAt': snapshot.stateChangedAt!.toUtc().toIso8601String(),
+        if (snapshot.carDataAt != null)
+          'carDataAt': snapshot.carDataAt!.toUtc().toIso8601String(),
         ...summary.toCacheJson(),
       };
       await prefs.setString(

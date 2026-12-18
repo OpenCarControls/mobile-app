@@ -98,10 +98,11 @@ Two layers: a pinned translucent header over a full-screen scrolling tile grid. 
 |---|---|
 | Connected remotely (the LAN, MQTT, later the relay) | `● Remote` (accent dot) |
 | Connected over BLE | `● Bluetooth` (accent dot) |
-| Not connected / state is stale | `● Offline · Updated 12 min ago` (neutral dot) |
+| Connected, but the car hasn't sent data for 15 s (asleep, or its bus silent) | `● Bluetooth · Car asleep` (or `● Remote · Car asleep`) |
+| Not connected / state is stale | `● Offline · Seen 12 min ago` (neutral dot): when the device last vouched for the state |
 
 *   The pill doesn't name the remote transport; the connection log panel does.
-*   While connected there is no update text; it only appears when not connected.
+*   While connected there is no update text; it only appears when not connected. "Seen" is when the device last sent the state, which it repeats while unchanged: it doesn't mean the car changed then. The connection activity popover adds since when the car is asleep and since when the state is unchanged ("Locked since 23:24"), from the ages the device sends (contracts `docs/state-freshness.md`).
 *   While a command is being sent, the dot becomes a small spinning ring until the response arrives. This is the app-wide "sending" indication; individual tiles pulse as well.
 *   Tapping the pill opens the connection activity popover (see [Connection activity](ui-screens.md#connection-activity)).
 
@@ -192,7 +193,7 @@ The screenshot predates the single controls tile and the sheet.
 ![Edit mode](ui/images/ble-dark-edit.png)
 
 ## States and edge cases
-*   **Not connected / stale.** The pill says Offline and when the state was last updated. Values from the last snapshot stay on screen but must not look live (dim them, or mark them). This overlaps with [Show stale or asleep vehicle state](https://github.com/OpenCarControls/mobile-app/issues/29).
+*   **Not connected / stale.** The pill says Offline and when the device was last seen. **Car asleep:** while connected, the pill says so once the car hasn't sent data for 15 s; the values are then what it last reported. Values from the last snapshot stay on screen but must not look live (dim them, or mark them). This overlaps with [Show stale or asleep vehicle state](https://github.com/OpenCarControls/mobile-app/issues/29).
 *   **Command pending.** The tile that sent the command pulses and the pill's dot spins. Other tiles stay usable unless the platform forbids concurrent commands.
 *   **Unavailable commands.** The device reports which commands it accepts right now, and the app greys out the rest (done in [#56](https://github.com/OpenCarControls/mobile-app/pull/56)). See the Unavailable state in [Command tile states](#command-tile-states).
 *   **Banners.** One banner slot sits at the top of the tile area on both tiers, under the header, in the accent container colours with an icon, a title, one sentence and one action. Only the most important banner shows, in this order:

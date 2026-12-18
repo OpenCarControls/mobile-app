@@ -437,7 +437,7 @@ class _VehicleSummary extends ConsumerWidget {
         : [
             'Offline',
             if (snapshot.lastUpdated case final updated?)
-              'Updated ${formatUpdatedAgo(updated, DateTime.now())}',
+              'Seen ${formatUpdatedAgo(updated, DateTime.now())}',
           ].join(' · ');
     return SettingsCard(
       children: [
