@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_car_app/screens/wifi_screen.dart';
 import 'package:open_car_app/cars/virtual_car/constants.g.dart' as virtual_car;
 import 'package:open_car_app/cars/virtual_car/skin.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
@@ -704,7 +705,12 @@ void main() {
       await _advance(tester);
 
       expect(find.text('Wi-Fi'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(WifiScreen),
+          matching: find.widgetWithText(FilledButton, 'Continue'),
+        ),
+      );
       await _advance(tester);
       expect(find.text('Reach the car from anywhere?'), findsOneWidget);
       await tester.tap(find.text('Home Wi-Fi only'));
