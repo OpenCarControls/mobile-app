@@ -175,6 +175,28 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
     );
   }
 
+  /// The current vehicle's device now runs [vehicleId]'s firmware: it was moved
+  /// to another car. The pairing stays; what was stored about the old car goes,
+  /// its name included.
+  Future<void> changePlatform(String vehicleId) async {
+    final current = state.current;
+    if (current == null || current.vehicleId == vehicleId) return;
+    await _forgetVehicleData(current.id);
+    await _update(
+      current.id,
+      (vehicle) => vehicle.copyWith(vehicleId: vehicleId, clearName: true),
+    );
+  }
+
+  /// Everything stored about the car with [id], but not how to reach it.
+  Future<void> _forgetVehicleData(String id) => Future.wait([
+    ref.read(connectionActivityLogsProvider.notifier).forget(id),
+    ref.read(savedLayoutsProvider.notifier).forget(id),
+    ref.read(unsupportedCommandsProvider.notifier).forget(id),
+    ref.read(vehicleSummariesProvider.notifier).forget(id),
+    ref.read(notificationSettingsProvider.notifier).forget(id),
+  ]);
+
   Future<void> _update(
     String id,
     PairedVehicleConfig Function(PairedVehicleConfig) change,
@@ -217,13 +239,7 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
     unawaited(
       ref.read(stateKeyStoreProvider).delete(target).catchError((Object _) {}),
     );
-    await Future.wait([
-      ref.read(connectionActivityLogsProvider.notifier).forget(target),
-      ref.read(savedLayoutsProvider.notifier).forget(target),
-      ref.read(unsupportedCommandsProvider.notifier).forget(target),
-      ref.read(vehicleSummariesProvider.notifier).forget(target),
-      ref.read(notificationSettingsProvider.notifier).forget(target),
-    ]);
+    await _forgetVehicleData(target);
   }
 }
 

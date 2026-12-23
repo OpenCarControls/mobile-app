@@ -93,9 +93,9 @@ Opened from the settings button in the dashboard header. A back button and the t
 | Vehicle | Wi-Fi network (the device's network and its status; opens [Wi-Fi](#wi-fi); only on a device with Wi-Fi); Paired phones (the count and how many are validated; opens [Paired phones](#paired-phones)); Wi-Fi address (the device's address on the LAN the user entered, or Automatic; a dialog takes `ip` or `ip:port`, which is then the only address tried, or empty to find it automatically); MQTT broker (the broker's host, or Not set; opens [MQTT broker](#mqtt-broker)); Vehicles (the count; opens [Vehicles](#managing)); Unpair vehicle (danger colour; forgets the vehicle in this app, with the [unpair confirmation](#unpairing)) | Wi-Fi network and paired phones: Bluetooth only. The rest: all |
 | Car access | Vehicle control: the CAN read-write approval and its state, opening the approval or the withdraw confirmation (today's `CanAccessSection`); This phone: validated or not, with **Validate this phone** when it isn't; the developer write lock switch, in development firmware only | Bluetooth only |
 | CAN buses | One row per bus the device reports: its status (OK, Silent, Errors, No valid frames, Bus-off) with what it means, whether it is listen-only, its frames per second over the last few seconds, and its errors, overruns and bus-offs since the device started | Bluetooth only |
-| Device | Firmware version; hardware; running time; mobile data (on a device with LTE: the signal while connected, else its status, such as SIM problem or No service); Update firmware ([#28](https://github.com/OpenCarControls/mobile-app/issues/28)); Restart device | Bluetooth only |
+| Device | Firmware (its version, and the newer one when there is one; opens [Firmware](#firmware)); hardware; running time; mobile data (on a device with LTE: the signal while connected, else its status, such as SIM problem or No service); Restart device | Bluetooth only |
 | Advanced | CAN logger switch, with what it does and, when on, the address to enter in SavvyCAN ([#40](https://github.com/OpenCarControls/mobile-app/issues/40)) | Bluetooth only |
-| About | Help (pairing mode and recovery, as today's Help screen); open-source licenses; app version | Both |
+| About | Help (pairing mode and recovery, as today's Help screen); open-source licenses; app version; Developer options (a switch, off by default: the [Firmware](#firmware) screen then offers older versions) | Both |
 
 *   **Remote (including the LAN):** the Bluetooth-only sections become one note: "Stand near the vehicle and connect over Bluetooth to see the paired phones, car access, the device and the developer options." The system commands are Bluetooth-only (see [Architecture](architecture.md)).
 *   **Car access** rows follow the device: once a phone is validated in this car, only a validated phone can change the approval, so on another phone the approval controls are disabled with that reason.
@@ -130,6 +130,16 @@ The phones paired with the device, in the order they were paired (BLE only). The
 *   Removing this phone's own bond and clearing all phones are part of unpairing and [#25](https://github.com/OpenCarControls/mobile-app/issues/25).
 
 ![Paired phones](ui/images/paired-phones.png)
+
+### Firmware
+What the device runs, and installing something else (see [Firmware updates](firmware-update.md)). Opened from the Firmware row.
+
+*   **Installed:** the version the device reports, with a line while it is still checking a new firmware, or when it went back to the previous one.
+*   **Updates:** "Up to date", or the newer version with its release notes and **Install**. With the developer options on, every other release follows, and a confirmation says when one is older.
+*   **Another car:** **Move the device to another car** asks which car, then says what the device and the app keep and forget, with **Move** in the danger colour.
+*   **Before installing,** a confirmation says that the car must be in park, to stay near it with the app open, and that the device restarts at the end.
+*   **While installing,** a card replaces the rest: downloading and sending with their progress and **Cancel**, then installing and checking, which can't be cancelled. It ends with "Version … is installed", or "The update failed" and what to do. Leaving the screen doesn't stop it.
+*   **When it isn't possible,** a note says why: not connected over Bluetooth, a device that needs a cable, or a phone that isn't validated while another one is.
 
 ## Vehicles
 The app can be paired to several vehicles. One is *current*: it owns the dashboard, the live connection and the layout in use.

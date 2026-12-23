@@ -241,7 +241,11 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
       _livenessTimer?.cancel();
       for (final completer in _pendingCommands.values) {
         if (!completer.isCompleted) {
-          completer.completeError('Provider disposed');
+          completer.completeError(
+            const CarTransportException(
+              'The connection to the vehicle was lost.',
+            ),
+          );
         }
       }
       _pendingCommands.clear();
@@ -570,7 +574,10 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
   /// firmware drops system commands from MQTT and the LAN, so this throws
   /// [CarTransportException] instead of waiting for the timeout. The one
   /// exception is the state key request, which the remote links carry too.
-  Future<CommandResponse> sendSystemCommand(SystemCommand command) async {
+  Future<CommandResponse> sendSystemCommand(
+    SystemCommand command, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     if (!ref.read(transportTypeProvider).carriesSystemCommands &&
         !command.hasGetStateKey()) {
       throw const CarTransportException(
@@ -595,7 +602,7 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
     }
 
     return completer.future.timeout(
-      const Duration(seconds: 15),
+      timeout,
       onTimeout: () {
         _pendingCommands.remove(messageId);
         throw TimeoutException('Command timed out');

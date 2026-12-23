@@ -7,6 +7,7 @@ import 'package:open_car_app/background/state_check.dart';
 import 'package:open_car_app/cars/egmp/licenses.dart';
 import 'package:open_car_app/config/button_style_config.dart';
 import 'package:open_car_app/config/connection_activity_config.dart';
+import 'package:open_car_app/config/developer_options_config.dart';
 import 'package:open_car_app/config/device_identity.dart';
 import 'package:open_car_app/config/notification_settings.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
@@ -19,6 +20,7 @@ import 'package:open_car_app/providers/can_bus_health_provider.dart';
 import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/device_firmware_provider.dart';
 import 'package:open_car_app/providers/device_network_provider.dart';
 import 'package:open_car_app/providers/mqtt_broker_device_provider.dart';
 import 'package:open_car_app/providers/notification_settings_provider.dart';
@@ -54,6 +56,7 @@ void main() async {
 
   final themeMode = await loadThemeMode();
   final buttonStyle = await loadButtonStyle();
+  final developerOptions = await loadDeveloperOptions();
   final savedLayouts = await loadSavedLayouts();
   final unsupportedCommands = await loadUnsupportedCommands();
   final connectionActivity = await loadConnectionActivity();
@@ -71,6 +74,7 @@ void main() async {
         initialVehicleSummariesProvider.overrideWithValue(vehicleSummaries),
         initialThemeModeProvider.overrideWithValue(themeMode),
         initialButtonStyleProvider.overrideWithValue(buttonStyle),
+        initialDeveloperOptionsProvider.overrideWithValue(developerOptions),
         initialSavedLayoutsProvider.overrideWithValue(savedLayouts),
         initialUnsupportedCommandsProvider.overrideWithValue(
           unsupportedCommands,
@@ -121,6 +125,9 @@ class AppEntryRouter extends ConsumerWidget {
     ref.listen(deviceMqttBrokerStateProvider, (_, _) {});
     // Keeps the device's Wi-Fi and LTE status from the start of a connection.
     ref.listen(deviceNetworkProvider, (_, _) {});
+    // Follows a device that was moved to another car (a firmware update for
+    // another platform).
+    ref.listen(devicePlatformSyncProvider, (_, _) {});
     // Keeps the state key current and shows the broker's retained state while
     // the car is offline.
     ref.listen(sealedStateProvider, (_, _) {});

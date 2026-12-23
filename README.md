@@ -51,6 +51,7 @@ The app and the controller share a protobuf envelope (`AppToDevice` / `DeviceToA
 *   [UI design](docs/ui.md) — the shared dashboard and tile system; [other screens](docs/ui-screens.md), [theming and skins](docs/ui-theming.md), [3D hero](docs/ui-hero.md), mockups
 *   [BLE & pairing](docs/ble.md)
 *   [MQTT relay](docs/mqtt-relay.md) — reaching the car through any MQTT broker, end-to-end encrypted
+*   [Firmware updates](docs/firmware-update.md) — installing the device's firmware over Bluetooth
 *   [Code generation](docs/code-generation.md)
 *   [Development setup](docs/development-setup.md)
 *   [CI & releases](docs/releases.md)

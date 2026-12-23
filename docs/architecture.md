@@ -2,7 +2,7 @@
 
 Flutter mobile app for an ESP32 car controller: BLE when near the car, the LAN on the same network, and an MQTT broker as a relay when remote. `contracts/` is a git submodule with the protobuf definitions and TOML metadata shared with the firmware.
 
-Related docs: [BLE & pairing](ble.md) · [Code generation](code-generation.md) · [Releases](releases.md)
+Related docs: [BLE & pairing](ble.md) · [Firmware updates](firmware-update.md) · [Code generation](code-generation.md) · [Releases](releases.md)
 
 ## VehicleDefinition (`lib/models/vehicle_definition.dart`)
 Abstract class tying constants, proto types, the dashboard description and the stub transport together. Concrete implementations live in `lib/cars/<vehicle>/` (currently `egmp` and `virtual_car`). Add a new one to `availableVehiclesProvider` (`lib/providers/selected_vehicle_provider.dart`) to register it.
@@ -76,6 +76,11 @@ If a paired device later reports a different non-zero `platform_id`, `vehicleSta
 | `deviceIdentityMismatchProvider` | The identity the device reported when it differs from the pinned one, for the dashboard banner; in memory only |
 | `phoneValidationActionsProvider` | Lists the validation methods and the paired phones, and starts, answers or cancels a validation |
 | `commandAvailabilityProvider` | Which commands the device accepts now (`SystemState.command_availability`), from the current connection only: null until reported on it, cleared on every transport or connection change and when the device goes quiet, never cached. Over the LAN and the relay it covers the basic commands |
+| `deviceFirmwareProvider` | What the device reports about its firmware (`SystemState.firmware`), from the current connection only; also from a device of another platform. BLE only |
+| `firmwareUpdateProvider` | The firmware update under way, or how the last one ended; installs and cancels. See [Firmware updates](firmware-update.md) |
+| `availableFirmwareProvider` | The newest release for the current vehicle when it is newer than what the device runs |
+| `devicePlatformSyncProvider` | Follows a device that was moved to another car. The app listens to it from the start |
+| `developerOptionsProvider` | Whether older firmware versions are offered, saved in `SharedPreferences` |
 | `vehicleHistoryProvider` | Recent values of the series the paired vehicle's tiles draw (charts, sparklines), sampled from live state only, in memory |
 | `commandUiStateProvider` | `enabled`, `disabled` (greyed out) or `hidden` for one command, from the availability and the remembered unsupported commands |
 | `unsupportedCommandsProvider` | The commands each vehicle reported `UNSUPPORTED`, saved in `SharedPreferences` |

@@ -103,9 +103,17 @@ class BleCarTransport implements CarTransport {
       );
     }
 
+    // The pieces of a firmware image are sent without an answer to each write,
+    // which is several times faster. The device answers each piece, and the app
+    // sends what got lost again (FirmwareTransfer).
+    final acknowledged = !message.systemCommand.hasFirmwareData();
     final write = _writeQueue.then((_) async {
       for (final chunk in chunks) {
-        await _writeChunk(chunk);
+        if (acknowledged) {
+          await _writeChunk(chunk);
+        } else {
+          await _ble.writeCharacteristicWithoutResponse(_rxChar, value: chunk);
+        }
       }
     });
     // A failed send must not block the ones queued behind it.
