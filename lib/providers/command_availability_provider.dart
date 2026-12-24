@@ -64,15 +64,18 @@ class CommandAvailabilityNotifier extends Notifier<CommandAvailability?> {
     if (!msg.hasStateUpdate() || !msg.stateUpdate.hasSystemState()) return;
     final system = msg.stateUpdate.systemState;
     if (!system.hasCommandAvailability()) return;
-    // The maps merge per command: a report may carry only what changed.
-    state = CommandAvailability()
-      ..mergeFromMessage(state ?? CommandAvailability())
-      ..mergeFromMessage(system.commandAvailability);
+    final report = system.commandAvailability;
+    // The maps merge per command: a report may carry only what changed. A
+    // reason belongs to the state it came with, so a command reported without
+    // one loses the reason it had.
+    final merged = CommandAvailability()
+      ..mergeFromMessage(state ?? CommandAvailability());
+    report.basic.keys.forEach(merged.basicUnavailableReasons.remove);
+    report.advanced.keys.forEach(merged.advancedUnavailableReasons.remove);
+    state = merged..mergeFromMessage(report);
     final vehicleKey = ref.read(pairedVehicleProvider)?.storageKey;
     if (vehicleKey != null) {
-      ref
-          .read(unsupportedCommandsProvider.notifier)
-          .record(vehicleKey, system.commandAvailability);
+      ref.read(unsupportedCommandsProvider.notifier).record(vehicleKey, report);
     }
     _staleTimer?.cancel();
     _staleTimer = Timer(stateLivenessTimeout(transport), () => state = null);
@@ -211,16 +214,17 @@ final commandUiStateProvider = Provider.family<CommandUiState, CommandKey>((
   );
 });
 
-/// Why a greyed-out command in [set] can't be sent. The device doesn't report a
-/// reason, so this is what the app knows from the transport and the access
-/// states.
+/// Why the greyed-out command [key] can't be sent: what the app knows from the
+/// transport and the access states, else the reason the device [reported] with
+/// the command, which is the car's ("The car isn't in Ready.").
 String commandUnavailableReason({
   required TransportType transport,
-  required CommandSet set,
+  required CommandKey key,
+  required CommandAvailability? reported,
   required CanAccessState? canAccess,
   required PhoneAccessState? phoneAccess,
 }) {
-  if (transport.isRemote && set == CommandSet.advanced) {
+  if (transport.isRemote && key.set == CommandSet.advanced) {
     return 'This needs a Bluetooth connection to the car.';
   }
   if (canAccess != null && canAccessNeedsApproval(canAccess)) {
@@ -229,11 +233,12 @@ String commandUnavailableReason({
   if (phoneAccess?.trust == PhoneTrustLevel.PHONE_TRUST_LEVEL_BONDED) {
     return "This phone isn't validated in this car yet.";
   }
-  return kCommandNotAvailableNow;
+  final reason = switch (key.set) {
+    CommandSet.basic => reported?.basicUnavailableReasons[key.id],
+    CommandSet.advanced => reported?.advancedUnavailableReasons[key.id],
+  };
+  return reason == null || reason.isEmpty ? 'Not available right now.' : reason;
 }
-
-/// The reason when the app knows no better one.
-const kCommandNotAvailableNow = 'Not available right now.';
 
 /// Validating this phone is what a greyed-out command is waiting for. The
 /// approval comes first, like in [commandUnavailableReason].
@@ -251,7 +256,8 @@ final commandUnavailableReasonProvider = Provider.family<String, CommandKey>((
 ) {
   return commandUnavailableReason(
     transport: ref.watch(carTransportProvider).transportType,
-    set: key.set,
+    key: key,
+    reported: ref.watch(commandAvailabilityProvider),
     canAccess: ref.watch(canAccessStateProvider),
     phoneAccess: ref.watch(phoneAccessStateProvider),
   );
