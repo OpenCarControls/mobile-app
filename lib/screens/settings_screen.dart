@@ -14,7 +14,9 @@ import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/device_firmware_provider.dart';
 import 'package:open_car_app/providers/device_network_provider.dart';
+import 'package:open_car_app/providers/firmware_update_provider.dart';
 import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/notification_settings_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
@@ -26,6 +28,7 @@ import 'package:open_car_app/screens/dashboard/dashboard_header.dart'
     show formatUpdatedAgo;
 import 'package:open_car_app/screens/dashboard/dashboard_screen.dart'
     show dashboardTierProvider;
+import 'package:open_car_app/screens/firmware_screen.dart';
 import 'package:open_car_app/screens/help_screen.dart';
 import 'package:open_car_app/screens/mqtt_broker_screen.dart';
 import 'package:open_car_app/screens/paired_phones_screen.dart';
@@ -239,13 +242,19 @@ class SettingsScreen extends ConsumerWidget {
   Widget _deviceCard(BuildContext context, WidgetRef ref) {
     final system = ref.watch(vehicleStateProvider.select((s) => s.system));
     final lte = ref.watch(deviceNetworkProvider.select((n) => n.lte));
+    final update = ref.watch(availableFirmwareProvider);
     String reported(String? value) =>
         value == null || value.isEmpty ? _notReported : value;
     return SettingsCard(
       children: [
         SettingsRow(
           title: 'Firmware',
+          subtitle: update == null
+              ? null
+              : 'Version ${update.version} is available',
           value: reported(system?.firmwareVersion),
+          opensScreen: true,
+          onTap: () => FirmwareScreen.open(context),
         ),
         SettingsRow(title: 'Hardware', value: reported(system?.hardwareType)),
         SettingsRow(
@@ -308,6 +317,13 @@ class SettingsScreen extends ConsumerWidget {
         SettingsRow(
           title: 'App version',
           value: ref.watch(_appVersionProvider).value ?? _notReported,
+        ),
+        SwitchListTile(
+          title: const Text('Developer options'),
+          subtitle: const Text('Lets you install older firmware versions'),
+          value: ref.watch(developerOptionsProvider),
+          onChanged: (shown) =>
+              ref.read(developerOptionsProvider.notifier).set(shown),
         ),
       ],
     );

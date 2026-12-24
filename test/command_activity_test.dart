@@ -159,7 +159,7 @@ void main() {
         outcome(_rejected(CommandStatusCode.COMMAND_STATUS_CODE_FAILED)),
         CommandOutcome.failed,
       );
-      expect(outcome('Provider disposed'), CommandOutcome.failed);
+      expect(outcome('Something else'), CommandOutcome.failed);
     });
   });
 

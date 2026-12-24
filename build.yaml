@@ -19,6 +19,8 @@ targets:
         enabled: true
       open_car_builders|lan_constants_builder:
         enabled: true
+      open_car_builders|firmware_update_constants_builder:
+        enabled: true
       open_car_builders|mqtt_relay_constants_builder:
         enabled: true
       open_car_builders|debug_server_config_builder:

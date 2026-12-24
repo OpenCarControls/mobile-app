@@ -84,7 +84,8 @@ class PairedVehicleConfig {
     this.manualLanAddress,
   }) : id = id ?? vehicleId;
 
-  /// A copy with the given fields replaced. [clearName] goes back to the
+  /// A copy with the given fields replaced. [vehicleId] is for a device moved
+  /// to another car. [clearName] goes back to the
   /// platform's name. [clearEnrolledClientKey] forgets which client key the
   /// device accepted. [clearManualLanAddress] forgets the address the user
   /// entered.
@@ -92,6 +93,7 @@ class PairedVehicleConfig {
     String? id,
     String? name,
     bool clearName = false,
+    String? vehicleId,
     List<int>? devicePublicKey,
     String? deviceKeyId,
     List<int>? enrolledClientKey,
@@ -102,7 +104,7 @@ class PairedVehicleConfig {
   }) => PairedVehicleConfig(
     id: id ?? this.id,
     name: clearName ? null : name ?? this.name,
-    vehicleId: vehicleId,
+    vehicleId: vehicleId ?? this.vehicleId,
     bleRemoteId: bleRemoteId,
     transportPreference: transportPreference,
     httpHost: httpHost,
