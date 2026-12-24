@@ -178,6 +178,7 @@ void main() {
 
   test('the tier follows the transport', () {
     expect(dashboardTierFor(TransportType.mqtt).name, 'remote');
+    expect(dashboardTierFor(TransportType.none).name, 'remote');
     for (final type in [
       TransportType.ble,
       TransportType.stub,

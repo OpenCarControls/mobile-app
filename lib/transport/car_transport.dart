@@ -21,6 +21,9 @@ enum TransportType {
   /// Debug HTTP transport that imitates BLE over a local HTTP server.
   /// Only available in debug builds. Full access: basic + advanced state and commands.
   http,
+
+  /// No link at all: out of Bluetooth and LAN reach, with no relay to use.
+  none,
 }
 
 /// How the user names a link: Bluetooth, or remote for any other path to the
@@ -31,9 +34,11 @@ enum LinkKind { bluetooth, remote }
 extension TransportTypeLink on TransportType {
   /// What the user calls this link. The remote ones carry the basic state and
   /// basic commands only. The stub and HTTP debug transports behave like
-  /// Bluetooth.
+  /// Bluetooth. Without a link the app shows what it would remotely.
   LinkKind get link => switch (this) {
-    TransportType.mqtt || TransportType.lan => LinkKind.remote,
+    TransportType.mqtt ||
+    TransportType.lan ||
+    TransportType.none => LinkKind.remote,
     TransportType.ble ||
     TransportType.stub ||
     TransportType.http => LinkKind.bluetooth,
@@ -43,7 +48,8 @@ extension TransportTypeLink on TransportType {
   /// this link. They need physical presence, so only Bluetooth carries them.
   bool get carriesSystemCommands => link == LinkKind.bluetooth;
 
-  /// Whether this is a remote link: basic state and basic commands only.
+  /// Whether this is a remote link: basic state and basic commands only. Also
+  /// true without a link.
   bool get isRemote => link == LinkKind.remote;
 }
 

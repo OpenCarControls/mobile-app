@@ -54,10 +54,12 @@ const _editControlId = '__edit__';
 const _editHintId = '__edit_hint__';
 
 /// The tier of a transport, which says what the link can do: remote over the
-/// LAN and MQTT (basic state and commands only), Bluetooth otherwise. Stub and
-/// HTTP behave like BLE.
+/// LAN and MQTT (basic state and commands only) and without a link, Bluetooth
+/// otherwise. Stub and HTTP behave like BLE.
 DashboardTier dashboardTierFor(TransportType transport) => switch (transport) {
-  TransportType.mqtt || TransportType.lan => DashboardTier.remote,
+  TransportType.mqtt ||
+  TransportType.lan ||
+  TransportType.none => DashboardTier.remote,
   TransportType.ble ||
   TransportType.stub ||
   TransportType.http => DashboardTier.bluetooth,

@@ -8,10 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:open_car_app/cars/egmp/constants.g.dart' as egmp;
 import 'package:open_car_app/config/paired_vehicle_config.dart';
+import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
+import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
+import 'package:open_car_app/screens/dashboard/dashboard_screen.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 
 const _remoteId = '00:11:22:33:44:55';
@@ -551,7 +554,17 @@ void main() {
 
     expect(
       container.read(carTransportProvider).transportType,
-      TransportType.stub,
+      TransportType.none,
+    );
+    // With no link the app must not act as if Bluetooth were connected.
+    expect(container.read(dashboardTierProvider), DashboardTier.remote);
+    expect(
+      container.read(transportTypeProvider).carriesSystemCommands,
+      isFalse,
+    );
+    await expectLater(
+      container.read(carTransportProvider).send(AppToDevice()),
+      throwsA(isA<CarTransportException>()),
     );
     container.dispose();
     await tester.pump(const Duration(seconds: 5));
