@@ -291,11 +291,13 @@ void main() {
     String reason({
       TransportType transport = TransportType.ble,
       CommandSet set = CommandSet.basic,
+      CommandAvailability? reported,
       CanAccessState? canAccess,
       PhoneAccessState? phoneAccess,
     }) => commandUnavailableReason(
       transport: transport,
-      set: set,
+      key: (set: set, id: 1),
+      reported: reported,
       canAccess: canAccess,
       phoneAccess: phoneAccess,
     );
@@ -324,6 +326,46 @@ void main() {
 
     test('an unvalidated phone', () {
       expect(reason(phoneAccess: bonded), contains('validated'));
+    });
+
+    final reported = CommandAvailability(
+      basicUnavailableReasons: {1: 'The car is driving.'}.entries,
+      advancedUnavailableReasons: {1: "The car isn't in Ready."}.entries,
+    );
+
+    test("the device's reason for that command", () {
+      expect(reason(reported: reported), 'The car is driving.');
+      expect(
+        reason(reported: reported, set: CommandSet.advanced),
+        "The car isn't in Ready.",
+      );
+      expect(
+        reason(
+          reported: CommandAvailability(
+            basicUnavailableReasons: {2: 'Another command'}.entries,
+          ),
+        ),
+        'Not available right now.',
+      );
+    });
+
+    test("what the app knows comes before the device's reason", () {
+      expect(
+        reason(reported: reported, canAccess: notApproved),
+        contains('approved'),
+      );
+      expect(
+        reason(reported: reported, phoneAccess: bonded),
+        contains('validated'),
+      );
+      expect(
+        reason(
+          reported: reported,
+          transport: TransportType.lan,
+          set: CommandSet.advanced,
+        ),
+        contains('Bluetooth'),
+      );
     });
 
     test('says nothing specific when the app does not know', () {

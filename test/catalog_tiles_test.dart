@@ -42,7 +42,7 @@ final _doors = CommandTileDefinition(
       : const TileState(on: false, caption: 'Unlocked'),
 );
 
-/// A command tile with its own face, and a reason it knows from the state.
+/// A command tile with its own face.
 final _custom = CommandTileDefinition(
   id: 'custom',
   label: 'Custom',
@@ -52,7 +52,6 @@ final _custom = CommandTileDefinition(
     key: _lock,
     build: (_) => BasicCommand(),
     activityName: (_) => 'Do it',
-    unavailableReason: (s) => _basic(s).isDriving ? 'Not while driving.' : null,
   ),
   state: (_) => const TileState(on: true, caption: 'On'),
   content: (context, c) => Text('Custom face ${c.state.caption}'),
@@ -257,22 +256,7 @@ void main() {
       expect(sent.single.$1, _lock);
     });
 
-    testWidgets('says the reason the state gives when greyed out', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        BasicState(isDriving: true),
-        tileId: 'custom',
-        availability: CommandUiState.disabled,
-      );
-      await tester.tap(find.byType(InkWell));
-      await tester.pump();
-      expect(find.text('Not while driving.'), findsOneWidget);
-      expect(sent, isEmpty);
-    });
-
-    testWidgets('falls back to the generic reason', (tester) async {
+    testWidgets('greyed out, a tap says why and sends nothing', (tester) async {
       await pump(
         tester,
         BasicState(),
@@ -281,7 +265,8 @@ void main() {
       );
       await tester.tap(find.byType(InkWell));
       await tester.pump();
-      expect(find.text(kCommandNotAvailableNow), findsOneWidget);
+      expect(find.text('Not available right now.'), findsOneWidget);
+      expect(sent, isEmpty);
     });
 
     testWidgets('icon-only keeps its label for screen readers', (tester) async {

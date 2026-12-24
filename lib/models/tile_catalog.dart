@@ -51,7 +51,6 @@ class TileCommand {
     required this.key,
     required this.build,
     required this.activityName,
-    this.unavailableReason,
   });
 
   final CommandKey key;
@@ -60,12 +59,6 @@ class TileCommand {
   /// What tapping does, for the connection activity, like "Unlock doors".
   /// Follows the same state as [build].
   final String Function(VehicleSnapshot snapshot) activityName;
-
-  /// Why the command is greyed out, when the state tells ("The car is
-  /// preconditioning the battery on its own."). Said instead of the generic
-  /// "Not available right now.", never instead of a missing approval or
-  /// validation.
-  final String? Function(VehicleSnapshot snapshot)? unavailableReason;
 }
 
 /// The state a tile shows, from the vehicle state.
