@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:protobuf/protobuf.dart';
 
+import 'package:open_car_app/cars/egmp/command_ids.dart';
+import 'package:open_car_app/cars/egmp/tiles/charge_limits.dart';
 import 'package:open_car_app/cars/egmp/egmp_definition.dart';
 import 'package:open_car_app/cars/egmp/units.dart';
 import 'package:open_car_app/generated/opencar/cars/egmp/v1/egmp.pb.dart';
@@ -141,6 +143,7 @@ final _tiles = <TileDefinition>[
     tier: TileTier.basic,
     climate: _climate,
   ),
+  egmpChargeLimitsTile,
   ChartTileDefinition(
     id: 'power',
     label: 'Power',
@@ -423,6 +426,53 @@ void main() {
       );
       await tester.tap(find.bySemanticsLabel('Warmer, target 27.0°'));
       await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+    });
+  });
+
+  group('choice tile', () {
+    final basic = BasicState(acChargeLimitPercent: 80);
+
+    testWidgets('marks the current value and sets the one tapped', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        basic,
+        tileId: 'charge_limits',
+        span: const TileSpan(4, 2),
+      );
+      expect(
+        find.bySemanticsLabel('AC charge limit 80%, selected'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('DC charge limit .*selected')),
+        findsNothing,
+        reason: 'not reported yet',
+      );
+
+      await tester.tap(find.bySemanticsLabel('DC charge limit 90%'));
+      await tester.pumpAndSettle();
+      expect(sent.single.$1, kChargeLimitCommand);
+      final command = (sent.single.$2 as BasicCommand).chargeLimitCommand;
+      expect(command.chargerType.name, 'CHARGER_TYPE_DC');
+      expect(command.limitPercent, 90);
+    });
+
+    testWidgets('greyed out, a tap sends nothing', (tester) async {
+      await pump(
+        tester,
+        basic,
+        tileId: 'charge_limits',
+        span: const TileSpan(4, 2),
+        availability: CommandUiState.disabled,
+      );
+      await tester.tap(
+        find.bySemanticsLabel('AC charge limit 90%, not available'),
+      );
+      await tester.pump();
+      expect(find.text('Not available right now.'), findsOneWidget);
       expect(sent, isEmpty);
     });
   });

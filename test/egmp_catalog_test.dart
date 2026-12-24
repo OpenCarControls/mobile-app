@@ -147,9 +147,36 @@ void main() {
       expect(
         [
           for (final tile in _car.tiles)
-            if (tile.command != null || tile is ClimateTileDefinition) tile.id,
+            if (tile.command != null ||
+                tile is ClimateTileDefinition ||
+                tile is ChoiceTileDefinition)
+              tile.id,
         ],
-        ['battery_preconditioning'],
+        ['charge_limits', 'battery_preconditioning'],
+      );
+    });
+
+    test('charge limits: AC and DC each set their own', () {
+      final tile = _car.tileById('charge_limits')! as ChoiceTileDefinition;
+      final [ac, dc] = tile.choices;
+      final s = _snapshot(BasicState(acChargeLimitPercent: 80));
+      expect(ac.selected(s), 80);
+      expect(dc.selected(s), isNull, reason: 'not reported yet');
+      ChargeLimitCommand command(TileChoice choice, int percent) =>
+          (choice.build(percent) as BasicCommand).chargeLimitCommand;
+      expect(
+        command(ac, 90),
+        ChargeLimitCommand(
+          chargerType: ChargeLimitCommand_ChargerType.CHARGER_TYPE_AC,
+          limitPercent: 90,
+        ),
+      );
+      expect(
+        command(dc, 100),
+        ChargeLimitCommand(
+          chargerType: ChargeLimitCommand_ChargerType.CHARGER_TYPE_DC,
+          limitPercent: 100,
+        ),
       );
     });
 
