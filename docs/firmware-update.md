@@ -12,12 +12,12 @@ The list is read when settings or the Firmware screen opens with the device conn
 ## Installing
 `FirmwareUpdateNotifier` (`lib/providers/firmware_update_provider.dart`) runs the whole update, and outlives the screen:
 
-1.  **Download** the package, and check that it is whole. It is kept in memory, so trying again doesn't download it again.
+1.  **Download** the package, and check that it is whole. A whole one is kept in memory, so trying again doesn't download it again.
 2.  **Send** it (`FirmwareTransfer`), with a fast connection asked from Android (`ConnectionPriority.highPerformance`). Pieces are written without an acknowledgement per write; the device answers each one. A lost piece, a late answer or a lost connection makes the app start again, and the device says where to go on from. It gives up after several starts in a row that got nowhere.
 3.  **Install:** the device checks the image and restarts. Only what it reports after the connection ended counts.
 4.  **Confirm:** the update is done once the device runs the new version and is no longer on trial. A device that went back to its previous firmware (`rolled_back`) is a failed update.
 
-The user can cancel until step 3. Android may stop the app in the background, so the user is asked to keep it open; an interrupted transfer goes on where it was when it is started again soon enough.
+The user can cancel until step 3. Switching to another paired vehicle ends the update with an error: the commands go to the current vehicle's device, which must not get it. Android may stop the app in the background, so the user is asked to keep it open; an interrupted transfer goes on where it was when it is started again soon enough.
 
 `deviceFirmwareProvider` holds what the device reports about its firmware, from the current connection only. Unlike the other device providers it also listens to a device of another platform.
 

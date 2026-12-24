@@ -460,6 +460,11 @@ void main() {
     late _FakeDevice device;
     late _FakeLink link;
     late ProviderContainer container;
+    late Map<String, List<int>> packages;
+    late int downloads;
+
+    /// Holds the downloads back until it completes.
+    Completer<void>? downloadGate;
 
     Future<void> pump(WidgetTester tester, {bool developer = false}) async {
       tester.view.physicalSize = const Size(400, 2000);
@@ -471,7 +476,9 @@ void main() {
       final linkProvider = NotifierProvider<_LinkNotifier, CarTransport>(
         () => _LinkNotifier(first),
       );
-      final packages = {
+      downloads = 0;
+      downloadGate = null;
+      packages = {
         '/virtual-car/1.3.0.ocfw': (await _package()).writeToBuffer(),
         '/egmp/1.0.0.ocfw': (await _package(
           platform: egmp.kPlatformName,
@@ -481,6 +488,8 @@ void main() {
       };
       final client = MockClient((request) async {
         if (packages[request.url.path] case final package?) {
+          downloads++;
+          await downloadGate?.future;
           return http.Response.bytes(package, 200);
         }
         return http.Response(
@@ -497,13 +506,24 @@ void main() {
           overrides: [
             bleSourceDeviceIdProvider.overrideWithValue(const [1, 2, 3]),
             initialPairedVehiclesProvider.overrideWithValue(
-              PairedVehicles.of(
-                const PairedVehicleConfig(
-                  name: 'My car',
-                  vehicleId: virtual_car.kPlatformName,
-                  bleRemoteId: '00:11:22:33:44:55',
-                  transportPreference: TransportPreference.ble,
-                ),
+              const PairedVehicles(
+                vehicles: [
+                  PairedVehicleConfig(
+                    id: 'mine',
+                    name: 'My car',
+                    vehicleId: virtual_car.kPlatformName,
+                    bleRemoteId: '00:11:22:33:44:55',
+                    transportPreference: TransportPreference.ble,
+                  ),
+                  PairedVehicleConfig(
+                    id: 'other',
+                    name: 'Other car',
+                    vehicleId: virtual_car.kPlatformName,
+                    bleRemoteId: '00:11:22:33:44:66',
+                    transportPreference: TransportPreference.ble,
+                  ),
+                ],
+                currentId: 'mine',
               ),
             ),
             bleConnectionProvider.overrideWith(_NoBle.new),
@@ -540,6 +560,15 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
     }
 
+    /// Lets a download and a transfer run.
+    Future<void> run(WidgetTester tester) async {
+      for (var i = 0; i < 40; i++) {
+        // The hash is worked out outside the test's fake time.
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
     Future<void> confirm(WidgetTester tester, String action) async {
       await tester.tap(
         find.descendant(
@@ -548,11 +577,7 @@ void main() {
         ),
       );
       // The dialog closes, then the download and the transfer run.
-      for (var i = 0; i < 40; i++) {
-        // The hash is worked out outside the test's fake time.
-        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-        await tester.pump(const Duration(milliseconds: 50));
-      }
+      await run(tester);
     }
 
     testWidgets('installs an update and waits until the device confirms it', (
@@ -631,6 +656,117 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(device.stored.toBytes(), _image);
+      expect(device.finished, isTrue);
+      await _reconnect(tester);
+      link.report(version: '1.3.0');
+      await tester.pumpAndSettle();
+      expect(find.text('Version 1.3.0 is installed'), findsOneWidget);
+      await end(tester);
+    });
+
+    /// Switches to the other paired vehicle, whose device then connects.
+    Future<_FakeDevice> switchVehicle(WidgetTester tester) async {
+      final other = device = _FakeDevice();
+      await container.read(pairedVehiclesProvider.notifier).switchTo('other');
+      await _reconnect(tester);
+      link.report();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      return other;
+    }
+
+    testWidgets('leaves the device of a vehicle switched to alone', (
+      tester,
+    ) async {
+      await pump(tester);
+      device.lost.add(2);
+      link.report();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install'));
+      await tester.pumpAndSettle();
+      await confirm(tester, 'Install');
+      expect(find.textContaining('Sending version 1.3.0'), findsOneWidget);
+
+      final other = await switchVehicle(tester);
+      expect(find.text('The update failed'), findsOneWidget);
+      expect(
+        find.textContaining('switched to another vehicle'),
+        findsOneWidget,
+      );
+      expect(other.starts, 0);
+      expect(other.stored.length, 0);
+      expect(other.cancelled, isFalse);
+      await end(tester);
+    });
+
+    testWidgets('does not take a vehicle switched to for the updated one', (
+      tester,
+    ) async {
+      await pump(tester);
+      link.report();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install'));
+      await tester.pumpAndSettle();
+      await confirm(tester, 'Install');
+      expect(find.text('Installing version 1.3.0'), findsOneWidget);
+
+      await switchVehicle(tester);
+      expect(
+        find.textContaining('switched to another vehicle'),
+        findsOneWidget,
+      );
+      await end(tester);
+    });
+
+    testWidgets('cancels on the device only what it sent there', (
+      tester,
+    ) async {
+      await pump(tester);
+      final gate = downloadGate = Completer<void>();
+      link.report();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install'));
+      await tester.pumpAndSettle();
+      await confirm(tester, 'Install');
+      await tester.tap(find.text('Cancel'));
+      gate.complete();
+      await run(tester);
+      expect(find.text('Install'), findsOneWidget);
+      expect(device.starts, 0);
+      expect(device.cancelled, isFalse);
+
+      device.lost.add(2);
+      await tester.tap(find.text('Install'));
+      await tester.pumpAndSettle();
+      await confirm(tester, 'Install');
+      await tester.tap(find.text('Cancel'));
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(device.starts, 1);
+      expect(device.cancelled, isTrue);
+      await end(tester);
+    });
+
+    testWidgets('downloads a damaged package again', (tester) async {
+      await pump(tester);
+      const path = '/virtual-car/1.3.0.ocfw';
+      final whole = packages[path]!;
+      packages[path] = [...whole]..[whole.length - 1] ^= 1;
+      link.report();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install'));
+      await tester.pumpAndSettle();
+      await confirm(tester, 'Install');
+      expect(find.text('The firmware package is damaged.'), findsOneWidget);
+
+      packages[path] = whole;
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install'));
+      await tester.pumpAndSettle();
+      await confirm(tester, 'Install');
+      expect(downloads, 2);
       expect(device.finished, isTrue);
       await _reconnect(tester);
       link.report(version: '1.3.0');

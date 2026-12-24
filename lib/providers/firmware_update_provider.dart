@@ -12,6 +12,7 @@ import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
 import 'package:open_car_app/providers/device_firmware_provider.dart';
+import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/transport/car_transport.dart';
@@ -105,7 +106,11 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
   FirmwareTransfer? _transfer;
   bool _cancelled = false;
 
-  /// The last package, to try again without another download.
+  /// The paired vehicle being updated ([PairedVehicleConfig.id]). Everything
+  /// below talks to the current one, which the user may switch meanwhile.
+  String? _vehicleId;
+
+  /// The last whole package, to try again without another download.
   (Uri, Uint8List)? _downloaded;
 
   @override
@@ -119,6 +124,7 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
   }) async {
     if (state?.isRunning ?? false) return;
     _cancelled = false;
+    _vehicleId = ref.read(pairedVehicleProvider)?.id;
     state = FirmwareUpdate(release, FirmwareUpdateStep.downloading);
     try {
       final bytes = await _download(release);
@@ -130,15 +136,19 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
           'The package is not the one the release announces.',
         );
       }
+      _downloaded = (release.packageUrl, bytes);
       _checkCancelled();
       state = FirmwareUpdate(release, FirmwareUpdateStep.sending);
       await _waitForDevice();
       final transfer = _transfer = FirmwareTransfer(
         package: package,
         allowPlatformChange: allowPlatformChange,
-        send: (command, timeout) => ref
-            .read(vehicleStateProvider.notifier)
-            .sendSystemCommand(command, timeout: timeout),
+        send: (command, timeout) async {
+          _checkVehicle();
+          return ref
+              .read(vehicleStateProvider.notifier)
+              .sendSystemCommand(command, timeout: timeout);
+        },
         waitForDevice: _waitForDevice,
         onProgress: (progress) {
           final sent = progress >= 1;
@@ -162,7 +172,9 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
       state = FirmwareUpdate(release, FirmwareUpdateStep.done, progress: 1);
     } on FirmwareTransferCancelledException {
       state = null;
-      _giveUpOnDevice();
+      // Before that the device has nothing of this update, and could be
+      // receiving another phone's.
+      if (_transfer != null) _giveUpOnDevice();
     } catch (e, stack) {
       dev.log('Update failed: $e', name: 'FirmwareUpdate', stackTrace: stack);
       state = FirmwareUpdate(
@@ -193,6 +205,12 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
     if (_cancelled) throw const FirmwareTransferCancelledException();
   }
 
+  void _checkVehicle() {
+    if (ref.read(pairedVehicleProvider)?.id != _vehicleId) {
+      throw const FirmwareVehicleSwitchedException();
+    }
+  }
+
   Future<Uint8List> _download(FirmwareRelease release) async {
     if (_downloaded case (
       final url,
@@ -200,7 +218,7 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
     ) when url == release.packageUrl) {
       return bytes;
     }
-    final bytes = await ref
+    return ref
         .read(firmwareReleasesProvider)
         .download(
           release,
@@ -213,13 +231,14 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
             );
           },
         );
-    _downloaded = (release.packageUrl, bytes);
-    return bytes;
   }
 
   /// Frees the device's side. Best effort: it forgets the update by itself.
   void _giveUpOnDevice() {
-    if (ref.read(deviceFirmwareProvider) == null) return;
+    if (ref.read(pairedVehicleProvider)?.id != _vehicleId ||
+        ref.read(deviceFirmwareProvider) == null) {
+      return;
+    }
     ref
         .read(vehicleStateProvider.notifier)
         .sendSystemCommand(
@@ -232,12 +251,14 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
   /// connection, with the link set for a fast transfer.
   Future<void> _waitForDevice() async {
     final deadline = DateTime.now().add(_reconnectTimeout);
+    _checkVehicle();
     while (ref.read(deviceFirmwareProvider) == null) {
       _checkCancelled();
       if (DateTime.now().isAfter(deadline)) {
         throw const FirmwareDeviceGoneException();
       }
       await Future<void>.delayed(const Duration(milliseconds: 250));
+      _checkVehicle();
     }
     await _setLinkPriority(ConnectionPriority.highPerformance);
   }
@@ -261,6 +282,7 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdate?> {
   _InstallWatch _watchInstall(FirmwareManifest manifest) => _InstallWatch(
     ref,
     manifest,
+    vehicleId: _vehicleId,
     timeout: _installTimeout,
     onTrial: () {
       if (state case final update?) {
@@ -281,10 +303,15 @@ class _InstallWatch {
   _InstallWatch(
     Ref ref,
     this._manifest, {
+    required String? vehicleId,
     required Duration timeout,
     required void Function() onTrial,
-  }) : _timeout = timeout,
+  }) : _vehicleId = vehicleId,
+       _timeout = timeout,
        _onTrial = onTrial {
+    _vehicle = ref.listen(pairedVehicleProvider.select((v) => v?.id), (_, _) {
+      _checkVehicle();
+    });
     _subscription = ref.listen(deviceFirmwareProvider, (_, firmware) {
       if (!_started || _result.isCompleted) return;
       if (firmware == null) {
@@ -296,8 +323,10 @@ class _InstallWatch {
   }
 
   final FirmwareManifest _manifest;
+  final String? _vehicleId;
   final Duration _timeout;
   final void Function() _onTrial;
+  late final ProviderSubscription<String?> _vehicle;
   late final ProviderSubscription<DeviceFirmware?> _subscription;
   final _result = Completer<void>();
   Timer? _timer;
@@ -315,6 +344,15 @@ class _InstallWatch {
         _result.completeError(const FirmwareDeviceGoneException());
       }
     });
+    _checkVehicle();
+  }
+
+  /// Another vehicle's device says nothing about this update.
+  void _checkVehicle() {
+    if (!_started || _result.isCompleted) return;
+    if (_vehicle.read() != _vehicleId) {
+      _result.completeError(const FirmwareVehicleSwitchedException());
+    }
   }
 
   void _onReport(DeviceFirmware firmware) {
@@ -335,6 +373,7 @@ class _InstallWatch {
 
   void close() {
     _timer?.cancel();
+    _vehicle.close();
     _subscription.close();
   }
 }
@@ -342,6 +381,11 @@ class _InstallWatch {
 /// The device didn't come back in time.
 class FirmwareDeviceGoneException implements Exception {
   const FirmwareDeviceGoneException();
+}
+
+/// The user switched to another vehicle during the update.
+class FirmwareVehicleSwitchedException implements Exception {
+  const FirmwareVehicleSwitchedException();
 }
 
 /// The device restarted, but doesn't run the new firmware.
@@ -397,6 +441,9 @@ String firmwareErrorText(Object error) {
     FirmwareDeviceGoneException() =>
       "The device didn't come back. Stay near the car, and check that the "
           'device has power.',
+    FirmwareVehicleSwitchedException() =>
+      'You switched to another vehicle during the update. Switch back to '
+          'check its device.',
     FirmwareTransferStalledException() =>
       'The connection to the device is too poor. Move closer and try again.',
     FirmwareDownloadException(:final message) ||
