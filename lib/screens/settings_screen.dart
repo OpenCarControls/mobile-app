@@ -33,6 +33,7 @@ import 'package:open_car_app/screens/help_screen.dart';
 import 'package:open_car_app/screens/mqtt_broker_screen.dart';
 import 'package:open_car_app/screens/paired_phones_screen.dart';
 import 'package:open_car_app/screens/theme_gallery_screen.dart';
+import 'package:open_car_app/screens/unpair_flow.dart';
 import 'package:open_car_app/screens/vehicles_screen.dart';
 import 'package:open_car_app/screens/wifi_screen.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
@@ -232,7 +233,9 @@ class SettingsScreen extends ConsumerWidget {
         ),
         SettingsRow(
           title: 'Unpair vehicle',
-          subtitle: 'Forgets it in this app',
+          subtitle: ref.watch(transportTypeProvider).carriesSystemCommands
+              ? 'Forgets it in this app, and this phone on the device'
+              : 'Forgets it in this app',
           danger: true,
           onTap: () => _unpair(context, ref, vehicle),
         ),
@@ -349,14 +352,16 @@ class SettingsScreen extends ConsumerWidget {
     WidgetRef ref,
     VehicleDefinition vehicle,
   ) async {
-    final confirmed = await confirmUnpair(
+    final id = ref.read(pairedVehicleProvider)?.id;
+    if (id == null) return;
+    final navigator = Navigator.of(context);
+    await unpairVehicle(
       context,
+      ref,
+      id: id,
       name: ref.read(currentVehicleNameProvider) ?? vehicle.displayName,
-      othersRemain: ref.read(pairedVehiclesProvider).vehicles.length > 1,
+      onUnpairing: () => navigator.pop(false),
     );
-    if (!confirmed || !context.mounted) return;
-    Navigator.of(context).pop(false);
-    await ref.read(pairedVehiclesProvider.notifier).unpair();
   }
 
   /// Notifications from the last state the car left on the broker, checked

@@ -1,11 +1,14 @@
 package com.example.open_car_app
 
 import android.app.Activity
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -40,7 +43,31 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BLUETOOTH_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "forgetDevice" ->
+                        result.success(forgetDevice(call.argument<String>("address")))
+                    else -> result.notImplemented()
+                }
+            }
     }
+
+    /**
+     * Removes this phone's bond with a device, like Forget in the Bluetooth
+     * settings. [BluetoothDevice] has no public method for it, so this returns
+     * false where Android refuses, and the app tells the user to do it.
+     */
+    private fun forgetDevice(address: String?): Boolean =
+        try {
+            val device =
+                getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(address)
+            device.bondState == BluetoothDevice.BOND_NONE ||
+                BluetoothDevice::class.java.getMethod("removeBond").invoke(device) == true
+        } catch (e: Exception) {
+            Log.w("MainActivity", "Can't forget the Bluetooth device", e)
+            false
+        }
 
     private fun pickTextFile(result: MethodChannel.Result) {
         if (pendingPick != null) {
@@ -111,6 +138,7 @@ class MainActivity : FlutterActivity() {
     private class FileTooLargeException(message: String) : Exception(message)
 
     companion object {
+        private const val BLUETOOTH_CHANNEL = "opencar/bluetooth"
         private const val FILES_CHANNEL = "opencar/files"
         private const val STATE_CHECK_CHANNEL = "opencar/state_check"
         private const val PICK_TEXT_FILE = 0x0CA7

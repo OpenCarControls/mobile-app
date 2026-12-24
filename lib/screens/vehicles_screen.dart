@@ -7,11 +7,11 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_list_provider.dart';
 import 'package:open_car_app/screens/pairing_wizard_screen.dart';
+import 'package:open_car_app/screens/unpair_flow.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/theme/vehicle_skin.dart';
 import 'package:open_car_app/widgets/dashed_outline.dart';
-import 'package:open_car_app/widgets/settings_rows.dart';
 import 'package:open_car_app/widgets/vehicle_list_parts.dart';
 
 /// The paired vehicles: switch to one, rename or unpair it, or add another.
@@ -196,38 +196,21 @@ class _VehicleCard extends ConsumerWidget {
         .rename(entry.config.id, name);
   }
 
-  Future<void> _unpair(BuildContext context, WidgetRef ref) async {
-    final others = ref.read(pairedVehiclesProvider).vehicles.length > 1;
-    final confirmed = await confirmUnpair(
+  Future<void> _unpair(BuildContext context, WidgetRef ref) {
+    final navigator = Navigator.of(context);
+    final isLast = ref.read(pairedVehiclesProvider).vehicles.length == 1;
+    return unpairVehicle(
       context,
+      ref,
+      id: entry.config.id,
       name: entry.name,
-      othersRemain: others,
+      // With none left, the router shows the wizard under these screens.
+      onUnpairing: isLast
+          ? () => navigator.popUntil((route) => route.isFirst)
+          : null,
     );
-    if (!confirmed || !context.mounted) return;
-    // With none left, the router shows the wizard under these screens.
-    if (!others) Navigator.of(context).popUntil((route) => route.isFirst);
-    await ref.read(pairedVehiclesProvider.notifier).unpair(entry.config.id);
   }
 }
-
-/// Asks before unpairing the vehicle called [name], and completes with
-/// whether the user confirmed. [othersRemain] is whether other vehicles stay
-/// paired. See "Unpairing" in `docs/ui-screens.md`.
-Future<bool> confirmUnpair(
-  BuildContext context, {
-  required String name,
-  required bool othersRemain,
-}) => confirmSettingsAction(
-  context,
-  title: 'Unpair $name?',
-  message: [
-    '$name will be removed from this app. To use it again, put the device '
-        'in pairing mode and pair again.',
-    if (othersRemain) 'Your other vehicles are not affected.',
-  ].join('\n\n'),
-  action: 'Unpair',
-  danger: true,
-);
 
 /// Asks for a vehicle's new name. A blank one goes back to [platformName].
 class _RenameDialog extends StatefulWidget {

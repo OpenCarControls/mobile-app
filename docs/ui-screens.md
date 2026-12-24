@@ -127,8 +127,8 @@ The phones paired with the device, in the order they were paired (BLE only). The
 
 *   A phone with a client key enrolled for the [secure channel](architecture.md#secure-channel-keys) shows "Remote access set up", with the label it enrolled with (the phone's model).
 *   This phone, when it isn't validated, has **Validate**.
-*   Other phones have **Remove**, with a confirmation. Once a phone is validated in this car, only a validated phone can remove a validated phone, so on a phone that isn't validated the button is disabled with that reason. The device only removes phones during its pairing window and doesn't answer an accepted request, so the app reads the list again and says so if the phone is still there.
-*   Removing this phone's own bond and clearing all phones are part of unpairing and [#25](https://github.com/OpenCarControls/mobile-app/issues/25).
+*   Other phones have **Remove**, with a confirmation. Only a phone validated in this car can remove another one, so on a phone that isn't validated the button is disabled with that reason. The device only removes other phones in pairing mode; the app says so when it refuses for that.
+*   This phone has no Remove: [unpairing](#unpairing) removes it. The app doesn't offer to clear all phones.
 
 ![Paired phones](ui/images/paired-phones.png)
 
@@ -160,7 +160,7 @@ A **Vehicles** screen, reached from "Manage vehicles" in the switcher and from t
 ![Vehicles](ui/images/vehicles-list.png)
 
 ### Unpairing
-Unpair asks for confirmation in a dialog: "Unpair EV6?", that the vehicle is removed from this app, that using it again means putting the device in pairing mode and pairing again, and that other vehicles are not affected. Unpairing only forgets the vehicle in the app; the device keeps the phone's bond until [#25](https://github.com/OpenCarControls/mobile-app/issues/25) changes that. The confirm button uses the danger colour. If it is the last vehicle, the app returns to the first-run wizard, as today, and the text drops the sentence about other vehicles.
+Unpair asks for confirmation in a dialog: "Unpair EV6?", that the vehicle is removed from this app, that using it again means putting the device in pairing mode and pairing again, and that other vehicles are not affected. While the vehicle is connected over Bluetooth, it says that this phone is removed from the device too; otherwise, that the device keeps this phone's pairing and what ends it. The device then removes the phone behind a progress dialog; if it refuses or doesn't answer, **Unpair in this app only?** offers **Unpair anyway**. Afterwards, a dialog says how to pair again when this was the device's last phone, and to forget the device in Android's Bluetooth settings when the app couldn't (see [BLE](ble.md)). The confirm button uses the danger colour. If it is the last vehicle, the app returns to the first-run wizard, as today, and the text drops the sentence about other vehicles.
 
 ![Unpair confirmation](ui/images/vehicles-unpair.png)
 

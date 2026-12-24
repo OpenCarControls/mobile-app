@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
+import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_screen.dart';
 import 'package:open_car_app/screens/paired_phones_screen.dart';
 import 'package:open_car_app/screens/settings_screen.dart';
@@ -32,7 +34,7 @@ import 'package:open_car_app/widgets/tiles/tile_grid.dart';
 const _bonded = PhoneTrustLevel.PHONE_TRUST_LEVEL_BONDED;
 const _validated = PhoneTrustLevel.PHONE_TRUST_LEVEL_VALIDATED;
 
-/// A device that answers the paired phones list, and nothing else.
+/// A device that answers the paired phones list, removals and restarts.
 class _FakeTransport implements CarTransport {
   _FakeTransport(this.transportType);
 
@@ -47,8 +49,9 @@ class _FakeTransport implements CarTransport {
     ),
   ];
 
-  /// What the device answers a phone removal with, if anything.
-  CommandResponse? removalAnswer;
+  /// What the device answers a phone removal with, if anything. It drops the
+  /// phone from [phones] on a success.
+  CommandResponse? removalAnswer = CommandResponse(success: true);
 
   /// What the device answers a restart with; `null` for firmware that never
   /// answers it.
@@ -111,7 +114,20 @@ class _FakeTransport implements CarTransport {
         ),
       );
     } else if (message.systemCommand.hasRemovePairedPhone()) {
-      if (removalAnswer case final answer?) _answer(message, answer);
+      if (removalAnswer case final answer?) {
+        if (answer.success) {
+          final id = message.systemCommand.removePairedPhone.deviceId;
+          phones = [
+            for (final phone in phones)
+              // An empty ID is the phone that asks.
+              if (id.isEmpty
+                  ? !phone.isRequester
+                  : !listEquals(phone.deviceId, id))
+                phone,
+          ];
+        }
+        _answer(message, answer.deepCopy());
+      }
     } else if (message.systemCommand.hasRestartCommand()) {
       if (restartAnswer case final answer?) _answer(message, answer.deepCopy());
     }
@@ -519,78 +535,82 @@ void main() {
       await _end(tester);
     });
 
-    testWidgets("a validated phone can't be removed by a bonded one", (
+    testWidgets("a phone that isn't validated can't remove another one", (
       tester,
     ) async {
       final (transport, _) = await _pump(
         tester,
         home: const PairedPhonesScreen(),
       );
-      transport.reportAccess(
-        PhoneAccessState(trust: _bonded, carHasValidatedPhone: true),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.widget<OutlinedButton>(removeButton()).onPressed, isNull);
-      expect(
-        find.text('Only a validated phone can remove a validated phone.'),
-        findsOneWidget,
-      );
+      // Whether or not the other one is validated.
+      for (final trust in [_validated, _bonded]) {
+        transport.phones.first.trust = trust;
+        transport.reportAccess(
+          PhoneAccessState(
+            trust: _bonded,
+            carHasValidatedPhone: trust == _validated,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<OutlinedButton>(removeButton()).onPressed, isNull);
+        expect(
+          find.text('Only a validated phone can remove another phone.'),
+          findsOneWidget,
+        );
+      }
       await _end(tester);
     });
 
-    Future<void> remove(WidgetTester tester, _FakeTransport transport) async {
+    Future<_FakeTransport> remove(
+      WidgetTester tester, {
+      CommandResponse? refusal,
+    }) async {
+      final (transport, container) = await _pump(
+        tester,
+        home: const PairedPhonesScreen(),
+      );
+      transport.phones.last.trust = _validated;
+      container.invalidate(pairedPhonesProvider);
+      await tester.pumpAndSettle();
+      transport.removalAnswer = refusal ?? transport.removalAnswer;
       await tester.tap(removeButton());
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
+      return transport;
     }
 
     testWidgets('removes the phone and updates the list', (tester) async {
-      final (transport, _) = await _pump(
-        tester,
-        home: const PairedPhonesScreen(),
-      );
-      final removed = transport.phones.first;
-      // The device has dropped it by the time the list is read again.
-      transport.phones = [transport.phones.last];
-      await remove(tester, transport);
-
+      final transport = await remove(tester);
       final sent = transport.sent.singleWhere(
         (m) => m.systemCommand.hasRemovePairedPhone(),
       );
-      expect(sent.systemCommand.removePairedPhone.deviceId, removed.deviceId);
+      expect(sent.systemCommand.removePairedPhone.deviceId, [1, 2, 0x3F, 0x9A]);
       expect(find.text('Another phone'), findsNothing);
-      expect(find.textContaining('kept this phone'), findsNothing);
       await _end(tester);
     });
 
-    testWidgets('says so when the device keeps the phone', (tester) async {
-      final (transport, _) = await _pump(
+    testWidgets('says when the device only does it in pairing mode', (
+      tester,
+    ) async {
+      await remove(
         tester,
-        home: const PairedPhonesScreen(),
+        refusal: CommandResponse(
+          statusCode:
+              CommandStatusCode.COMMAND_STATUS_CODE_REJECTED_UNAVAILABLE,
+          errorMessage: 'window closed',
+        ),
       );
-      await remove(tester, transport);
-      expect(find.textContaining('kept this phone'), findsOneWidget);
+      expect(
+        find.textContaining('while it is in pairing mode'),
+        findsOneWidget,
+      );
       expect(find.text('Another phone'), findsOneWidget);
       await _end(tester);
     });
 
     testWidgets("shows the device's refusal", (tester) async {
-      final (transport, _) = await _pump(
-        tester,
-        home: const PairedPhonesScreen(),
-      );
-      transport.removalAnswer = CommandResponse(
-        success: false,
-        errorMessage: 'Refused',
-      );
-      await tester.tap(removeButton());
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
-      await tester.pumpAndSettle();
+      await remove(tester, refusal: CommandResponse(errorMessage: 'Refused'));
       expect(find.text('Refused'), findsOneWidget);
       await _end(tester);
     });
