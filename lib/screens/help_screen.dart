@@ -55,7 +55,11 @@ class HelpScreen extends StatelessWidget {
               title: 'The app can\'t find or pair with the device',
               children: [
                 _HelpText(
-                  'After the app is reinstalled, on a new phone, or once the '
+                  'If Android is still paired with the device, the pairing '
+                  'wizard lists it while it searches: tap it there first.',
+                ),
+                _HelpText(
+                  'On a new phone, or once the '
                   'device is forgotten in Android\'s Bluetooth settings, the '
                   'device no longer recognises this phone. Outside pairing '
                   'mode it doesn\'t accept phones it doesn\'t know. To pair '

@@ -51,9 +51,9 @@ Future<void> unpairVehicle(
         '$name will be removed from this app, and this phone from the device. '
             'To use it again, put the device in pairing mode and pair again.'
       else ...[
-        '$name will be removed from this app. To use it again, put the device '
-            'in pairing mode and pair again.',
-        "It isn't connected over Bluetooth. $_bondStays",
+        '$name will be removed from this app.',
+        "It isn't connected over Bluetooth. $_bondStays Until then, this phone "
+            'can pair with it again without pairing mode.',
       ],
       if (paired.vehicles.length > 1) 'Your other vehicles are not affected.',
     ].join('\n\n'),

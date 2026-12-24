@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:open_car_app/platform/bluetooth_bond.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/ble_pairing_connect.dart';
 import 'package:open_car_app/providers/can_access_provider.dart';
@@ -133,7 +134,23 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   WizardStage _errorStage = WizardStage.pair;
   bool _staleBondWarning = false;
 
+  /// The OpenCar devices Android is bonded with that the app has no vehicle
+  /// for. Outside pairing mode a scan can't find them, but they accept this
+  /// phone if they still have their side of the bond.
+  List<BondedDevice> _bondedDevices = const [];
+
+  /// The device on the found step comes from [_bondedDevices], not the scan.
+  bool _foundByBond = false;
+
   static const _pairingFailedTitle = 'Pairing failed';
+
+  /// How long to try a device Android is bonded with. It needs no pairing
+  /// prompt, so this only has to cover a few connection attempts.
+  static const _bondedConnectSeconds = 30;
+
+  /// What a device's name starts with, unless its firmware was built with
+  /// another one.
+  static const _deviceNamePrefix = 'OpenCar';
 
   /// How long to wait for the device to report its CAN access after pairing.
   /// It repeats that state every few seconds, once the connection is up.
@@ -205,6 +222,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       _step = _Step.scanning;
       _remainingSeconds = kBleScanTimeoutSeconds;
     });
+    unawaited(_loadBondedDevices(vehicle.bleServiceUuid));
 
     final ble = ref.read(bleProvider);
     _scanSubscription = ble
@@ -233,9 +251,13 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
         // A device that already has a paired phone hides from phones it
         // doesn't know (reinstalled app, new phone): point to the recovery.
         _setError(
-          'No device found. Make sure the device is in pairing mode and try '
-          'again. If this phone or app was paired with it before, the device '
-          'may no longer recognise it: see Help to reset its paired phones.',
+          _bondedDevices.isEmpty
+              ? 'No device found. Make sure the device is in pairing mode and '
+                    'try again. If this phone or app was paired with it '
+                    'before, the device may no longer recognise it: see Help '
+                    'to reset its paired phones.'
+              // The list under it is the first thing to try.
+              : 'No device in pairing mode found.',
           title: 'No vehicle found',
           stage: WizardStage.find,
         );
@@ -245,6 +267,40 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _step != _Step.scanning) return;
       setState(() => _remainingSeconds--);
+    });
+  }
+
+  /// Looks for OpenCar devices among those Android is bonded with, by the
+  /// service Android remembers or by name. Pairing checks the service anyway.
+  ///
+  /// Not to pair again: that is offered when the vehicle's device refuses the
+  /// bond Android has.
+  Future<void> _loadBondedDevices(String serviceUuid) async {
+    if (widget.pairAgain != null) return;
+    final bonded = await ref.read(bluetoothBondProvider).bondedDevices();
+    if (!mounted || _step != _Step.scanning) return;
+    final paired = {
+      for (final vehicle in ref.read(pairedVehiclesProvider).vehicles)
+        vehicle.bleRemoteId,
+    };
+    setState(() {
+      _bondedDevices = [
+        for (final device in bonded)
+          if (!paired.contains(device.address) &&
+              (device.serviceUuids.contains(serviceUuid.toLowerCase()) ||
+                  device.name.startsWith(_deviceNamePrefix)))
+            device,
+      ];
+    });
+  }
+
+  void _chooseBonded(BondedDevice device) {
+    _stopScan();
+    setState(() {
+      _foundDeviceId = device.address;
+      _foundDeviceName = device.name;
+      _foundByBond = true;
+      _step = _Step.found;
     });
   }
 
@@ -278,7 +334,17 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     setState(() => _step = _Step.pairing);
 
     final ble = ref.read(bleProvider);
+    // Also for a device the scan found: Android can report one it is bonded
+    // with, under its cached name, outside pairing mode too. Read now, as the
+    // user may have forgotten the device since the scan.
+    final bonded = await ref.read(bluetoothBondProvider).bondedDevices();
+    if (!mounted) return;
+    final androidBonded = bonded.any((device) => device.address == deviceId);
+    final window = Duration(
+      seconds: androidBonded ? _bondedConnectSeconds : kBlePairingWindowSeconds,
+    );
     StreamSubscription<ConnectionStateUpdate>? connSub;
+    var bondConfirmed = false;
 
     try {
       dev.log('Wizard: connecting to $deviceId', name: 'PairingWizard');
@@ -288,48 +354,43 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       // scenario where the firmware closes the link because the phone is no
       // longer in its bond table.
       final disconnectCompleter = Completer<void>();
+      // It can fire before anything waits for it (MTU, service discovery).
+      disconnectCompleter.future.ignore();
 
-      connSub =
-          connectForPairing(
-            ble,
-            id: deviceId,
-            window: Duration(seconds: kBlePairingWindowSeconds),
-          ).listen(
-            (update) {
-              switch (update.connectionState) {
-                case DeviceConnectionState.connected:
-                  if (!connectedCompleter.isCompleted) {
-                    connectedCompleter.complete();
-                  }
-                case DeviceConnectionState.disconnected:
-                  if (connectedCompleter.isCompleted &&
-                      !disconnectCompleter.isCompleted) {
-                    // Dropped after connecting — stale-bond scenario.
-                    disconnectCompleter.completeError(
-                      Exception('Connection dropped before pairing'),
-                    );
-                  }
-                // Not yet connected: connectForPairing swallows these and
-                // retries the attempt itself.
-                default:
-                  break;
-              }
-            },
-            onError: (Object e) {
+      connSub = connectForPairing(ble, id: deviceId, window: window).listen(
+        (update) {
+          switch (update.connectionState) {
+            case DeviceConnectionState.connected:
               if (!connectedCompleter.isCompleted) {
-                connectedCompleter.completeError(e);
-              } else if (!disconnectCompleter.isCompleted) {
-                disconnectCompleter.completeError(e);
+                connectedCompleter.complete();
               }
-            },
-          );
+            case DeviceConnectionState.disconnected:
+              if (connectedCompleter.isCompleted &&
+                  !disconnectCompleter.isCompleted) {
+                // Dropped after connecting — stale-bond scenario.
+                disconnectCompleter.completeError(
+                  Exception('Connection dropped before pairing'),
+                );
+              }
+            // Not yet connected: connectForPairing swallows these and
+            // retries the attempt itself.
+            default:
+              break;
+          }
+        },
+        onError: (Object e) {
+          if (!connectedCompleter.isCompleted) {
+            connectedCompleter.completeError(e);
+          } else if (!disconnectCompleter.isCompleted) {
+            disconnectCompleter.completeError(e);
+          }
+        },
+      );
 
       // connectForPairing restarts attempts that end or go quiet (Android has
       // been seen abandoning one: client registered, then closed at once, with
       // no further update); this timeout is the backstop for the whole window.
-      await connectedCompleter.future.timeout(
-        Duration(seconds: kBlePairingWindowSeconds),
-      );
+      await connectedCompleter.future.timeout(window);
       await ble.requestMtu(deviceId: deviceId, mtu: kBleAttMtu);
       await ble.discoverAllServices(deviceId);
 
@@ -352,10 +413,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
         'Wizard: writing probe to trigger bonding',
         name: 'PairingWizard',
       );
-      bool bondConfirmed = false;
-      final deadline = DateTime.now().add(
-        Duration(seconds: kBlePairingWindowSeconds),
-      );
+      final deadline = DateTime.now().add(window);
       while (DateTime.now().isBefore(deadline) && !bondConfirmed) {
         if (disconnectCompleter.isCompleted) break;
         try {
@@ -383,7 +441,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       if (!bondConfirmed) {
         throw TimeoutException(
           'Bonding did not complete within the pairing window',
-          Duration(seconds: kBlePairingWindowSeconds),
+          window,
         );
       }
 
@@ -437,6 +495,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       );
     } on TimeoutException {
       await connSub?.cancel();
+      if (androidBonded && !bondConfirmed) return _setBondRefused();
       _setError(
         'Make sure the pairing window is still open on the device and try '
         'again.',
@@ -444,6 +503,10 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       );
     } on Exception catch (e) {
       await connSub?.cancel();
+      if (androidBonded && !bondConfirmed) {
+        dev.log('Bonded device failed: $e', name: 'PairingWizard');
+        return _setBondRefused();
+      }
       // If the connection dropped after connecting, treat it as a stale-bond
       // scenario (firmware cleared its entry; next attempt will succeed).
       if (e.toString().contains('Connection dropped before pairing')) {
@@ -570,6 +633,16 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     });
   }
 
+  /// The device Android is bonded with didn't take this phone. Out of reach
+  /// and without its side of the bond look the same from here, so this gives
+  /// the way out of both.
+  void _setBondRefused() => _setError(
+    'Make sure the device is powered on and nearby, then try again. If it '
+    'still fails, the device no longer recognises this phone: forget it in '
+    'Android\'s Bluetooth settings and put it in pairing mode (see Help).',
+    title: 'Could not connect',
+  );
+
   void _retry() {
     setState(() {
       _step = _Step.prompt;
@@ -577,6 +650,8 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       _foundDeviceName = null;
       _errorMessage = '';
       _staleBondWarning = false;
+      _bondedDevices = const [];
+      _foundByBond = false;
       _httpMode = false;
       _httpPairingWindowOpen = false;
       _httpTestResult = '';
@@ -902,6 +977,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       medallion: const WizardMedallion(icon: Symbols.bluetooth, rings: true),
       title: 'Looking for your vehicle…',
       body: '$_remainingSeconds s remaining',
+      content: _bondedChoices,
       actions: [
         WizardSecondaryButton(
           label: 'Cancel',
@@ -914,16 +990,37 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     );
   }
 
+  /// The devices to pair with without finding them, under the scan and its
+  /// timeout.
+  List<Widget> get _bondedChoices => [
+    if (_bondedDevices.isNotEmpty) ...[
+      const WizardNote(
+        'Android is still paired with the device below. If it is yours, tap '
+        'it: it may not need pairing mode.',
+      ),
+      for (final device in _bondedDevices)
+        _DeviceCard(
+          name: device.name,
+          id: device.address,
+          onTap: () => _chooseBonded(device),
+        ),
+    ],
+  ];
+
   /// The device advertises its name only in pairing mode, so one found
   /// without it is outside pairing mode: Android still reports it from the
   /// services it cached while this phone was paired. It only accepts this
   /// phone if it still has its bond (e.g. the app was reinstalled but Android
   /// kept the pairing); otherwise its paired phones have to be reset.
   bool get _foundOutsidePairingMode =>
-      _foundDeviceName == null || _foundDeviceName!.isEmpty;
+      !_foundByBond && (_foundDeviceName == null || _foundDeviceName!.isEmpty);
 
   /// The note on the found step, if there is one to show.
   String? get _foundNote {
+    if (_foundByBond) {
+      return 'Android is still paired with this vehicle. If the vehicle still '
+          'recognises this phone, Pair works without pairing mode.';
+    }
     if (_staleBondWarning && _foundOutsidePairingMode) {
       // The device has an old bond for this phone and, outside pairing
       // mode, doesn't clear it: Pair again would fail the same way.
@@ -1164,6 +1261,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       medallion: const WizardMedallion(icon: Symbols.error, danger: true),
       title: _errorTitle,
       body: _errorMessage,
+      content: _errorStage == WizardStage.find ? _bondedChoices : const [],
       actions: [
         WizardPrimaryButton(label: 'Try again', onPressed: _retry),
         WizardSecondaryButton(label: 'Help', onPressed: _openHelp),
@@ -1256,37 +1354,49 @@ class _StatusLine extends StatelessWidget {
 
 /// The device the scan found. One outside pairing mode has no name.
 class _DeviceCard extends StatelessWidget {
-  const _DeviceCard({required this.name, required this.id});
+  const _DeviceCard({required this.name, required this.id, this.onTap});
 
   final String? name;
   final String id;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final name = this.name;
-    return WizardCard(
-      child: Row(
-        spacing: 12,
-        children: [
-          Icon(Symbols.bluetooth, color: tokens.accent),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (name != null && name.isNotEmpty)
-                  Text(name, style: AppTextStyles.wizardButton),
-                Text(
-                  id,
-                  style: AppTextStyles.caption.copyWith(
-                    color: tokens.textSecondary,
-                    fontFamily: 'monospace',
-                  ),
+    final row = Row(
+      spacing: 12,
+      children: [
+        Icon(Symbols.bluetooth, color: tokens.accent),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (name != null && name.isNotEmpty)
+                Text(name, style: AppTextStyles.wizardButton),
+              Text(
+                id,
+                style: AppTextStyles.caption.copyWith(
+                  color: tokens.textSecondary,
+                  fontFamily: 'monospace',
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
+        if (onTap != null)
+          Icon(Symbols.chevron_right, color: tokens.textSecondary),
+      ],
+    );
+    if (onTap == null) return WizardCard(child: row);
+    return WizardCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: row,
+        ),
       ),
     );
   }
