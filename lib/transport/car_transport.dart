@@ -69,6 +69,13 @@ class CarTransportException implements Exception {
   String toString() => message;
 }
 
+/// The link went down with a message on its way: the vehicle may or may not
+/// have received it.
+class CarLinkLostException extends CarTransportException {
+  const CarLinkLostException()
+    : super('The connection to the vehicle was lost.');
+}
+
 abstract class CarTransport {
   TransportType get transportType;
 

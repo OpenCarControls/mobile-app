@@ -82,6 +82,20 @@ const _kEarlyDropWindow = Duration(seconds: 10);
 /// fails at the 30 s connection timeout.
 const _kRefusedConnectWindow = Duration(seconds: 5);
 
+/// How long the plugin gets to bring a link up or give up on it.
+const _kConnectionTimeout = Duration(seconds: 30);
+
+/// An attempt that has neither connected nor ended by now never will: the
+/// plugin's own timeout doesn't fire when it already holds a link to the
+/// device that this app didn't ask for (e.g. one a stray write opened), and
+/// it reports nothing about that link either.
+const _kSilentAttemptTimeout = Duration(seconds: 33);
+
+/// The pause before the attempt that replaces a silent one. Longer than the
+/// plugin's 200 ms grace before it reports a disconnect it was asked for, so
+/// that report can't end the new attempt.
+const _kSilentAttemptRetryDelay = Duration(milliseconds: 500);
+
 /// Whether the app leaves the current vehicle's device alone over BLE, so the
 /// pairing wizard can pair with it again: two connections to one device would
 /// get in each other's way.
@@ -147,6 +161,8 @@ class BleConnectionNotifier extends Notifier<BleConnectionState> {
   // Pending retry after the connection stream ends. Only one may be scheduled,
   // and any new connection attempt cancels it.
   Timer? _retryTimer;
+  // Running until the current attempt connects or ends.
+  Timer? _silentAttemptTimer;
   // Bumped whenever a link comes up or goes away (connected, disconnected,
   // stream end, cancel). Post-connect setup belongs to the link that was up
   // when it started, and gives up as soon as this moves on.
@@ -262,6 +278,8 @@ class BleConnectionNotifier extends Notifier<BleConnectionState> {
     _linkGeneration++;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _silentAttemptTimer?.cancel();
+    _silentAttemptTimer = null;
     _connectionSubscription?.cancel();
     _connectionSubscription = null;
     _connecting = false;
@@ -280,38 +298,53 @@ class BleConnectionNotifier extends Notifier<BleConnectionState> {
     final ble = ref.read(bleProvider);
     dev.log('Connecting to $remoteId', name: 'BleConnection');
 
-    // connectToDevice emits updates for the lifetime of the subscription and
-    // automatically retries when the device is out of range. Only when the
-    // stream itself ends does `_scheduleRetry` start a new one.
+    _silentAttemptTimer?.cancel();
+    _silentAttemptTimer = Timer(_kSilentAttemptTimeout, () {
+      dev.log(
+        'No link and no failure either; starting over',
+        name: 'BleConnection',
+      );
+      // Cancelling the stream makes the plugin drop any link it holds.
+      _cancelConnection();
+      _scheduleRetry(remoteId, delay: _kSilentAttemptRetryDelay);
+    });
+
+    // connectToDevice doesn't retry: its stream ends when the attempt fails
+    // or the link drops, and `_scheduleRetry` then starts a new one.
     _connectionSubscription = ble
-        .connectToDevice(
-          id: remoteId,
-          connectionTimeout: const Duration(seconds: 30),
-        )
+        .connectToDevice(id: remoteId, connectionTimeout: _kConnectionTimeout)
         .listen(
           (update) => _onConnectionUpdate(update, remoteId),
           onError: (Object e) {
             dev.log('Connection stream error: $e', name: 'BleConnection');
-            _onLinkDropped();
-            _linkGeneration++;
-            _connecting = false;
-            state = BleConnecting(remoteId);
-            _scheduleRetry(remoteId);
+            _onAttemptEnded(remoteId);
           },
           onDone: () {
             dev.log('Connection stream done', name: 'BleConnection');
-            _onLinkDropped();
-            _linkGeneration++;
-            _connecting = false;
-            state = BleConnecting(remoteId);
-            _scheduleRetry(remoteId);
+            _onAttemptEnded(remoteId);
           },
         );
   }
 
-  void _scheduleRetry(String remoteId) {
+  /// The attempt failed or its link dropped: tries again after the usual
+  /// delay. Called for the `disconnected` update and again when the stream
+  /// ends right after it.
+  void _onAttemptEnded(String remoteId) {
+    _silentAttemptTimer?.cancel();
+    _silentAttemptTimer = null;
+    _onLinkDropped();
+    _linkGeneration++;
+    _connecting = false;
+    state = BleConnecting(remoteId);
+    _scheduleRetry(remoteId);
+  }
+
+  void _scheduleRetry(
+    String remoteId, {
+    Duration delay = const Duration(seconds: 30),
+  }) {
     _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 30), () {
+    _retryTimer = Timer(delay, () {
       _retryTimer = null;
       if (!_disposed) _connectDirectly(remoteId);
     });
@@ -359,16 +392,13 @@ class BleConnectionNotifier extends Notifier<BleConnectionState> {
     );
     switch (update.connectionState) {
       case DeviceConnectionState.connected:
+        _silentAttemptTimer?.cancel();
+        _silentAttemptTimer = null;
         _startEarlyDropWindow(linkUp: true);
         await _onConnected(remoteId, ++_linkGeneration);
       case DeviceConnectionState.disconnected:
         dev.log('Disconnected from $remoteId', name: 'BleConnection');
-        _onLinkDropped();
-        _linkGeneration++;
-        _connecting = false;
-        // connectToDevice will reconnect automatically while the subscription
-        // lives — just reset to connecting state.
-        state = BleConnecting(remoteId);
+        _onAttemptEnded(remoteId);
       default:
         break;
     }
@@ -495,6 +525,8 @@ class BleConnectionNotifier extends Notifier<BleConnectionState> {
     _linkGeneration++;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _silentAttemptTimer?.cancel();
+    _silentAttemptTimer = null;
     _statusSubscription?.cancel();
     _statusSubscription = null;
     final teardown = _connectionSubscription?.cancel();

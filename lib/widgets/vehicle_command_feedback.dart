@@ -109,6 +109,8 @@ String vehicleCommandErrorText(Object error) {
     CommandRejectedException(needsValidation: true) =>
       'This phone needs validating in the car before it can send commands.',
     TimeoutException() => 'The vehicle did not answer the command.',
+    CarLinkLostException(:final message) =>
+      '$message The command may not have been sent.',
     CarTransportException(:final message) => message,
     // The device's CommandResponse.error_message.
     _ => '$error',
