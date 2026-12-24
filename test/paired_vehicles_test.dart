@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:open_car_app/cars/virtual_car/virtual_car_definition.dart';
 import 'package:open_car_app/config/connection_activity_config.dart';
+import 'package:open_car_app/config/mqtt_broker_settings.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/config/saved_layouts_config.dart';
 import 'package:open_car_app/config/unsupported_commands_config.dart';
@@ -14,9 +15,11 @@ import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
+import 'package:open_car_app/secure/client_key.dart';
 
 const _vehicleDefinition = VirtualCarDefinition();
 
@@ -43,6 +46,19 @@ ProviderContainer _container(
   );
   addTearDown(container.dispose);
   return container;
+}
+
+class _MemoryStore implements SecretStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
 }
 
 extension on ProviderContainer {
@@ -93,6 +109,46 @@ void main() {
       expect(c.ids, ['a', 'b']);
       expect(c.currentId, 'a');
       expect(c.read(pairedVehicleProvider)?.name, 'Mine');
+    });
+
+    test('pairing again keeps the LAN address and pins a new key', () async {
+      final c = _container([
+        PairedVehicleConfig(
+          id: 'a',
+          vehicleId: _vehicleDefinition.platformName,
+          bleRemoteId: 'A',
+          transportPreference: TransportPreference.ble,
+          manualLanAddress: '10.0.0.2',
+          deviceKeyId: 'old',
+          enrolledClientKey: const [1],
+        ),
+      ], currentId: 'a');
+
+      await c.paired.pair(_vehicle('a'));
+
+      final vehicle = c.read(pairedVehicleProvider)!;
+      expect(vehicle.manualLanAddress, '10.0.0.2');
+      expect(vehicle.deviceKeyId, isNull);
+      expect(vehicle.enrolledClientKey, isNull);
+    });
+
+    test('pairing again has the broker sent to the device again', () async {
+      final broker = MqttBrokerStore(_MemoryStore());
+      const settings = MqttBrokerSettings(url: 'mqtt://broker.lan');
+      await broker.save('a', settings);
+      final c = _container(
+        [_vehicle('a'), _vehicle('b')],
+        currentId: 'a',
+        overrides: [mqttBrokerStoreProvider.overrideWithValue(broker)],
+      );
+
+      await c.paired.pair(_vehicle('a'));
+      await c.paired.pair(_vehicle('b'));
+
+      expect(await broker.load('a'), settings);
+      expect(await broker.isDevicePending('a'), isTrue);
+      // It has none: nothing to send, and nothing to clear on the device.
+      expect(await broker.isDevicePending('b'), isFalse);
     });
 
     test('two vehicles of the same platform stay apart', () async {

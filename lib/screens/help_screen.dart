@@ -70,8 +70,8 @@ class HelpScreen extends StatelessWidget {
                 _HelpStep(
                   number: 2,
                   text:
-                      'If the app still shows the vehicle, choose Unpair '
-                      'vehicle in the dashboard menu.',
+                      'If the app still shows the vehicle, keep it: unpairing '
+                      'it deletes its settings in the app.',
                 ),
                 _HelpStep(
                   number: 3,
@@ -80,7 +80,14 @@ class HelpScreen extends StatelessWidget {
                       'button, or, without one, reset its paired phones '
                       '(below).',
                 ),
-                _HelpStep(number: 4, text: 'Tap Start in the pairing wizard.'),
+                _HelpStep(
+                  number: 4,
+                  text:
+                      'Tap Start in the pairing wizard. If the app still shows '
+                      'the vehicle, open the wizard with Pair again on its '
+                      'dashboard, or with Add a vehicle under Vehicles in '
+                      'settings.',
+                ),
               ],
             ),
             _HelpCard(

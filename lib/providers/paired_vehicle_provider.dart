@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as dev;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
@@ -49,7 +50,9 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
   }
 
   /// Adds [config] and makes it current. Pairing a device again replaces its
-  /// entry, keeping its id and name and so what is stored for it.
+  /// entry, keeping its id, name and LAN address and so what is stored for it.
+  /// Its broker settings are sent to the device again, which may have lost
+  /// them with the bond.
   Future<void> pair(PairedVehicleConfig config) async {
     PairedVehicleConfig? existing;
     for (final vehicle in state.vehicles) {
@@ -64,7 +67,11 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
             id: existing.id,
             name: existing.name,
             clearName: existing.name == null,
+            lanAddress: existing.lanAddress,
+            manualLanAddress: existing.manualLanAddress,
           );
+    // Before the list changes: that can bring up the link that sends them.
+    if (existing != null) await _resendBroker(existing.id);
     await _commit(
       PairedVehicles(
         vehicles: existing == null
@@ -76,6 +83,18 @@ class PairedVehiclesNotifier extends Notifier<PairedVehicles> {
         currentId: paired.id,
       ),
     );
+  }
+
+  /// Has the broker settings saved for the vehicle with [id], if any, sent to
+  /// its device once this phone is validated. Best effort: a failure must not
+  /// stop the pairing, and the broker screen offers to send them too.
+  Future<void> _resendBroker(String id) async {
+    try {
+      final store = ref.read(mqttBrokerStoreProvider);
+      if (await store.load(id) != null) await store.setDevicePending(id, true);
+    } catch (e) {
+      dev.log('Broker settings not marked to resend: $e', name: 'Pairing');
+    }
   }
 
   /// Makes the vehicle with [id] current. Its providers rebuild for it, ending

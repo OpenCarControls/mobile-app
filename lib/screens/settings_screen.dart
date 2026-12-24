@@ -42,6 +42,7 @@ import 'package:open_car_app/transport/http_transport.dart';
 import 'package:open_car_app/transport/lan_transport.dart';
 import 'package:open_car_app/widgets/can_access_section.dart';
 import 'package:open_car_app/widgets/can_bus_health_section.dart';
+import 'package:open_car_app/widgets/notifications_offer.dart';
 import 'package:open_car_app/widgets/settings_rows.dart';
 
 /// Shown for what the device hasn't reported.
@@ -380,12 +381,7 @@ class SettingsScreen extends ConsumerWidget {
             .setCurrent(!on);
         if (!changed && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Allow notifications for this app in Android settings to '
-                'turn them on.',
-              ),
-            ),
+            const SnackBar(content: Text(kNotificationsRefusedText)),
           );
         }
       },
