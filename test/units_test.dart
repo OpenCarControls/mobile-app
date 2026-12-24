@@ -22,6 +22,13 @@ void main() {
     });
   });
 
+  test('tire pressures match the cluster in each unit', () {
+    // One tire in each unit: 35 psi, 240 kPa and 2.4 bar.
+    expect(formatPressure(35 * kKpaPerPsi, PressureUnit.psi), '35');
+    expect(formatPressure(240, PressureUnit.kilopascals), '240');
+    expect(formatPressure(240, PressureUnit.bar), '2.4');
+  });
+
   group('temperatures', () {
     test('measured temperatures', () {
       expect(formatTemperature(19.5, TemperatureUnit.celsius), '19.5°C');

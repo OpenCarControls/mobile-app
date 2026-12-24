@@ -243,6 +243,47 @@ void main() {
       );
     });
 
+    test('12V battery warns when low', () {
+      String? show(double volts) => _value(
+        'auxiliary_battery',
+        _snapshot(BasicState(auxiliaryBatteryVoltage: volts)),
+      )?.toString();
+      expect(show(13.6), '13.6 V');
+      expect(show(11.8), '11.8 V');
+      expect(show(11.7), '11.7 V low');
+      expect(_value('auxiliary_battery', _snapshot(BasicState())), isNull);
+    });
+
+    test('tires are named, in the car unit, and marked when low', () {
+      final tires = _car.tileById('tires')! as CustomTileDefinition;
+      String describe(BasicState basic) {
+        final s = _snapshot(basic);
+        return tires.describe((
+          snapshot: s,
+          units: _car.units(s),
+          span: tires.sizes.first,
+        ));
+      }
+
+      expect(
+        describe(
+          BasicState(
+            frontLeftTirePressureKpa: 241.3,
+            frontRightTirePressureKpa: 186.2,
+            rearLeftTirePressureKpa: 234.4,
+            tirePressureUnit:
+                BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_PSI,
+          ),
+        ),
+        'front left 35 psi, front right 27 psi low, rear left 34 psi, '
+        'rear right unknown',
+      );
+      expect(
+        describe(BasicState(frontLeftTirePressureKpa: 200)),
+        startsWith('front left 200 kPa, front right unknown'),
+      );
+    });
+
     test('windows close when any is open, vent otherwise', () {
       final windows = _command('windows');
       final closed = _snapshot(

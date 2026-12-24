@@ -87,7 +87,7 @@ const kUnknownTileState = TileState(on: false, caption: 'Unknown');
 /// A value a state tile shows.
 @immutable
 class TileValue {
-  const TileValue(this.value, {this.unit, this.note});
+  const TileValue(this.value, {this.unit, this.note, this.warning});
 
   /// Splits a formatted quantity ("336 km") at its last space into the value
   /// and the unit.
@@ -110,8 +110,12 @@ class TileValue {
   /// A short line under the value at 2×2 ("charging").
   final String? note;
 
+  /// What is wrong with the value, in a word ("low"). The tile then marks the
+  /// value, and says it to screen readers.
+  final String? warning;
+
   @override
-  String toString() => [value, ?unit, ?note].join(' ');
+  String toString() => [value, ?unit, ?note, ?warning].join(' ');
 }
 
 /// One tile a platform offers. The catalog of a vehicle lists every tile it

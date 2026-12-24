@@ -45,6 +45,12 @@ BasicState _parked() => BasicState(
   dcChargeLimitPercent: 90,
   temperatureUnit: BasicState_TemperatureUnit.TEMPERATURE_UNIT_CELSIUS,
   distanceUnit: BasicState_DistanceUnit.DISTANCE_UNIT_KILOMETERS,
+  auxiliaryBatteryVoltage: 12.6,
+  frontLeftTirePressureKpa: 250,
+  frontRightTirePressureKpa: 250,
+  rearLeftTirePressureKpa: 245,
+  rearRightTirePressureKpa: 245,
+  tirePressureUnit: BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_KPA,
 );
 
 AdvancedState _off() => AdvancedState(
@@ -102,7 +108,10 @@ List<({String name, VehicleSnapshot snapshot})> egmpSamples() => [
         ..passengerSeatClimate = _Seat.SEAT_CLIMATE_HEAT_LEVEL_3
         ..temperatureUnit =
             BasicState_TemperatureUnit.TEMPERATURE_UNIT_FAHRENHEIT
-        ..distanceUnit = BasicState_DistanceUnit.DISTANCE_UNIT_MILES,
+        ..distanceUnit = BasicState_DistanceUnit.DISTANCE_UNIT_MILES
+        ..auxiliaryBatteryVoltage = 11.6
+        ..frontRightTirePressureKpa = 186.2
+        ..tirePressureUnit = BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_PSI,
       _off()..instantaneousPowerWatt = -1800,
     ),
   ),
