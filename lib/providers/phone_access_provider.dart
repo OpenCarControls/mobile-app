@@ -117,15 +117,25 @@ class PhoneValidationActions {
     return result.pairedPhones.phones.map(PairedPhoneInfo.fromProto).toList();
   }
 
-  /// Asks the device to remove a phone's bond. It only answers a refusal, and
-  /// ignores the request while its pairing window is closed: read the list
-  /// again to see whether the phone is gone.
+  /// Has the device remove another phone's bond. It refuses while this phone
+  /// isn't validated, or outside pairing mode
+  /// ([CommandRejectedException.isUnavailable]).
   Future<void> removePairedPhone(List<int> deviceId) => _ref
       .read(vehicleStateProvider.notifier)
-      .sendUnansweredSystemCommand(
+      .sendSystemCommand(
         SystemCommand(
           removePairedPhone: RemovePairedPhoneCommand(deviceId: deviceId),
         ),
+      );
+
+  /// Has the device remove this phone's own bond, which it always accepts. It
+  /// ends the connection right after its answer, or before if that is lost.
+  /// An empty device ID is the phone that asks: only the device knows its ID.
+  Future<void> removeThisPhone() => _ref
+      .read(vehicleStateProvider.notifier)
+      .sendSystemCommand(
+        SystemCommand(removePairedPhone: RemovePairedPhoneCommand()),
+        timeout: const Duration(seconds: 5),
       );
 
   Future<SystemCommandResult> _sendForResult(
@@ -161,7 +171,7 @@ final pairedPhonesProvider = FutureProvider.autoDispose<List<PairedPhoneInfo>>(
 );
 
 /// This phone is only bonded while the car has a validated phone, so the device
-/// refuses it the approval and removing a validated phone.
+/// refuses it the approval and a restart.
 bool isOutrankedByValidatedPhone(PhoneAccessState access) =>
     access.trust == PhoneTrustLevel.PHONE_TRUST_LEVEL_BONDED &&
     access.carHasValidatedPhone;

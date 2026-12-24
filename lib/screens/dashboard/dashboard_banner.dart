@@ -9,11 +9,13 @@ import 'package:open_car_app/providers/mqtt_relay_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/secure_channel_provider.dart';
+import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/help_screen.dart';
 import 'package:open_car_app/screens/mqtt_broker_screen.dart';
 import 'package:open_car_app/screens/pairing_wizard_screen.dart';
 import 'package:open_car_app/screens/phone_validation_screen.dart';
+import 'package:open_car_app/screens/unpair_flow.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/widgets/can_read_write_approval_dialog.dart';
@@ -25,6 +27,17 @@ import 'package:open_car_app/widgets/can_read_write_approval_dialog.dart';
 /// remote connection that fails. See "Banners" in `docs/ui.md`.
 class DashboardBannerSlot extends ConsumerWidget {
   const DashboardBannerSlot({super.key});
+
+  Future<void> _unpair(BuildContext context, WidgetRef ref) async {
+    final id = ref.read(pairedVehicleProvider)?.id;
+    if (id == null) return;
+    await unpairVehicle(
+      context,
+      ref,
+      id: id,
+      name: ref.read(currentVehicleNameProvider) ?? 'the vehicle',
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -66,10 +79,7 @@ class DashboardBannerSlot extends ConsumerWidget {
             'remembers: it was reset or replaced. Remote access stays off '
             'until you trust it.',
         actions: [
-          (
-            label: 'Unpair',
-            onPressed: () => ref.read(pairedVehiclesProvider.notifier).unpair(),
-          ),
+          (label: 'Unpair', onPressed: () => _unpair(context, ref)),
           (
             label: 'Trust new identity',
             onPressed: () =>

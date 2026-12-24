@@ -282,6 +282,9 @@ void main() {
         find.text(
           'City car will be removed from this app. To use it again, put the '
           'device in pairing mode and pair again.\n\n'
+          "It isn't connected over Bluetooth. The device keeps this phone's "
+          'pairing until a validated phone removes it, or its paired phones '
+          'are reset (see Help).\n\n'
           'Your other vehicles are not affected.',
         ),
         findsOneWidget,
@@ -329,7 +332,10 @@ void main() {
       expect(
         find.text(
           'EV6 will be removed from this app. To use it again, put the device '
-          'in pairing mode and pair again.',
+          'in pairing mode and pair again.\n\n'
+          "It isn't connected over Bluetooth. The device keeps this phone's "
+          'pairing until a validated phone removes it, or its paired phones '
+          'are reset (see Help).',
         ),
         findsOneWidget,
       );

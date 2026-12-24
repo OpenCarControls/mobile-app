@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -6,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:open_car_app/models/paired_phone.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
+import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/phone_validation_screen.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
@@ -43,14 +43,13 @@ class _PairedPhonesScreenState extends ConsumerState<PairedPhonesScreen> {
           .read(phoneValidationActionsProvider)
           .removePairedPhone(phone.deviceId);
       ref.invalidate(pairedPhonesProvider);
-      final phones = await ref.read(pairedPhonesProvider.future);
-      final kept = phones.any((p) => listEquals(p.deviceId, phone.deviceId));
-      if (kept) {
-        _showMessage(
-          'The device kept this phone. It can only remove phones while it '
-          'is in pairing mode (see Help).',
-        );
-      }
+    } on CommandRejectedException catch (e) {
+      _showMessage(
+        e.isUnavailable
+            ? 'The device can only remove other phones while it is in pairing '
+                  'mode (see Help).'
+            : e.message,
+      );
     } catch (e) {
       _showMessage('$e');
     } finally {
@@ -69,8 +68,6 @@ class _PairedPhonesScreenState extends ConsumerState<PairedPhonesScreen> {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final phones = ref.watch(pairedPhonesProvider);
-    final access = ref.watch(phoneAccessStateProvider);
-    final outranked = access != null && isOutrankedByValidatedPhone(access);
     final name = ref.watch(currentVehicleNameProvider) ?? 'the car';
     final note = Theme.of(
       context,
@@ -99,7 +96,9 @@ class _PairedPhonesScreenState extends ConsumerState<PairedPhonesScreen> {
                   _PhoneRow(
                     phone: phone,
                     onRemove: _removing ? null : () => _remove(phone),
-                    protected: phone.isValidated && outranked,
+                    canRemoveOthers: value.any(
+                      (p) => p.isThisPhone && p.isValidated,
+                    ),
                   ),
               ],
             ),
@@ -122,9 +121,9 @@ class _PairedPhonesScreenState extends ConsumerState<PairedPhonesScreen> {
           const SizedBox(height: 16),
           Text(
             "The device doesn't know phone names; the app only knows which "
-            'one is this phone. Once a phone is validated in $name, only a '
-            'validated phone can remove it or change the vehicle control '
-            'approval.',
+            'one is this phone. Only a validated phone can remove another '
+            'one, while the device is in pairing mode. To remove this phone, '
+            'unpair $name.',
             style: AppTextStyles.caption.copyWith(color: tokens.textSecondary),
           ),
         ],
@@ -137,23 +136,25 @@ class _PhoneRow extends StatelessWidget {
   const _PhoneRow({
     required this.phone,
     required this.onRemove,
-    required this.protected,
+    required this.canRemoveOthers,
   });
 
   final PairedPhoneInfo phone;
   final VoidCallback? onRemove;
 
-  /// The device would refuse to remove it from this phone.
-  final bool protected;
+  /// This phone is validated: the device refuses it removing others otherwise.
+  final bool canRemoveOthers;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final note = switch ((phone.isThisPhone, phone.isValidated, protected)) {
+    final note = switch ((
+      phone.isThisPhone,
+      phone.isValidated,
+      canRemoveOthers,
+    )) {
       (true, false, _) => "This phone can't send commands yet.",
-      (false, _, true) =>
-        'Only a validated phone can remove a validated '
-            'phone.',
+      (false, _, false) => 'Only a validated phone can remove another phone.',
       _ => null,
     };
     final removable = !phone.isThisPhone;
@@ -223,7 +224,7 @@ class _PhoneRow extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: tokens.danger,
                     ),
-                    onPressed: protected ? null : onRemove,
+                    onPressed: canRemoveOthers ? onRemove : null,
                     child: const Text('Remove'),
                   ),
               ],
