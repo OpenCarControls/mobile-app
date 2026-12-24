@@ -302,6 +302,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final key = switch (tile) {
       CommandTileDefinition(:final command) => command.key,
       ClimateTileDefinition(:final climate) => climate.command,
+      ChoiceTileDefinition(:final choiceCommand) => choiceCommand,
       _ => null,
     };
     return key != null &&

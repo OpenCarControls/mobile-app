@@ -36,6 +36,9 @@ void main() {
           if (tile is ClimateTileDefinition) {
             expect(tile.climate.command.set, CommandSet.basic);
           }
+          if (tile is ChoiceTileDefinition) {
+            expect(tile.choiceCommand.set, CommandSet.basic);
+          }
         }
       });
 

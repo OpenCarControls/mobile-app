@@ -33,6 +33,7 @@ enum TileKind {
   energy([TileSpan(4, 1)]),
   // It grows to 4×3 while climate is on, by itself (see [spanFor]).
   climate([TileSpan(4, 1)]),
+  choice([TileSpan(4, 2)]),
   chart([TileSpan(2, 1), TileSpan(2, 2), TileSpan(4, 1), TileSpan(4, 2)]),
   custom([TileSpan(1, 1), TileSpan(2, 1), TileSpan(2, 2), TileSpan(4, 1)]),
   carView([TileSpan(2, 2), TileSpan(4, 2)]);
@@ -263,6 +264,63 @@ final class ClimateTileDefinition extends TileDefinition {
   @override
   TileSpan spanFor(TileSpan span, VehicleSnapshot snapshot) =>
       climate.isOn(snapshot) ?? false ? onSpan : span;
+}
+
+/// One setting of a [ChoiceTileDefinition], with the values it can take.
+@immutable
+class TileChoice {
+  const TileChoice({
+    required this.id,
+    required this.label,
+    required this.accessibleLabel,
+    required this.options,
+    required this.format,
+    required this.selected,
+    required this.build,
+  });
+
+  /// Unique in the tile.
+  final String id;
+
+  /// A very short title, beside the values ("AC").
+  final String label;
+
+  /// For screen readers and the connection activity ("AC charge limit").
+  final String accessibleLabel;
+
+  /// The values offered, in order.
+  final List<int> options;
+
+  /// A value as shown ("80%").
+  final String Function(int value) format;
+
+  /// The value the vehicle reports, or null when unknown.
+  final int? Function(VehicleSnapshot snapshot) selected;
+
+  /// The message that sets a value.
+  final GeneratedMessage Function(int value) build;
+}
+
+/// Settings with a few values each, all on show: a tap on one sets it. Every
+/// value sends the same [choiceCommand], so only the one pressed pulses.
+final class ChoiceTileDefinition extends TileDefinition {
+  const ChoiceTileDefinition({
+    required super.id,
+    required super.label,
+    required super.tier,
+    super.accessibleLabel,
+    required this.choiceCommand,
+    required this.choices,
+  });
+
+  @override
+  TileKind get kind => TileKind.choice;
+
+  /// The command the values send, for its availability.
+  final CommandKey choiceCommand;
+
+  /// The settings, one row each.
+  final List<TileChoice> choices;
 }
 
 /// What a chart tile's builder gets.
