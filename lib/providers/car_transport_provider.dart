@@ -28,11 +28,12 @@ import 'package:open_car_app/transport/mqtt_transport.dart';
 class _NullCarTransport implements CarTransport {
   const _NullCarTransport();
   @override
-  TransportType get transportType => TransportType.stub;
+  TransportType get transportType => TransportType.none;
   @override
   Stream<DeviceToApp> get messages => const Stream.empty();
   @override
-  Future<void> send(AppToDevice message) async {}
+  Future<void> send(AppToDevice message) async =>
+      throw const CarTransportException('Not connected to the vehicle.');
   @override
   void dispose() {}
 }

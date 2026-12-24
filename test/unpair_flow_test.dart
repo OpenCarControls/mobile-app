@@ -203,24 +203,25 @@ void main() {
     await end(tester);
   });
 
-  testWidgets('out of reach: warns that the device keeps the pairing', (
-    tester,
-  ) async {
-    final device = _Device(transportType: TransportType.mqtt);
-    await open(tester, device);
-    expect(
-      find.textContaining("The device keeps this phone's pairing"),
-      findsOneWidget,
-    );
-    await confirm(tester);
-    await tester.pumpAndSettle();
+  for (final type in [TransportType.mqtt, TransportType.none]) {
+    testWidgets('out of reach (${type.name}): warns that the device keeps the '
+        'pairing', (tester) async {
+      final device = _Device(transportType: type);
+      await open(tester, device);
+      expect(
+        find.textContaining("The device keeps this phone's pairing"),
+        findsOneWidget,
+      );
+      await confirm(tester);
+      await tester.pumpAndSettle();
 
-    expect(device.removals, isEmpty);
-    // The device still knows this phone, so its bond stays useful.
-    expect(bond.forgotten, isEmpty);
-    expect(paired(), isEmpty);
-    await end(tester);
-  });
+      expect(device.removals, isEmpty);
+      // The device still knows this phone, so its bond stays useful.
+      expect(bond.forgotten, isEmpty);
+      expect(paired(), isEmpty);
+      await end(tester);
+    });
+  }
 
   testWidgets("another vehicle than the current one isn't connected", (
     tester,

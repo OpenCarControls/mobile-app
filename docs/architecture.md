@@ -17,7 +17,7 @@ It also describes the vehicle for the shared dashboard ([Vehicle description](ui
 ## Transport (`lib/transport/car_transport.dart`)
 ```dart
 abstract class CarTransport {
-  TransportType get transportType; // ble | lan | mqtt | stub | http
+  TransportType get transportType; // ble | lan | mqtt | stub | http | none
   Stream<DeviceToApp> get messages;
   Future<void> send(AppToDevice message);
   void dispose();
@@ -26,8 +26,9 @@ abstract class CarTransport {
 *   `ble` / `stub` / `http` — full access (basic + advanced state/commands).
 *   `lan` — the remote tier like MQTT (basic state and basic commands only), over the secure channel (see [LAN direct](#lan-direct)). Advanced and system commands stay Bluetooth-only: `TransportType.isRemote` and `TransportType.carriesSystemCommands` gate them, and `TransportType.link` (Bluetooth or remote) is what the UI names.
 *   `mqtt` — the [MQTT relay](mqtt-relay.md): the secure channel through the broker the user set, the remote tier like the LAN (basic state and basic commands; advanced commands refused by the device, system commands by the app).
+*   `none` — no link: out of Bluetooth and LAN reach, with no relay to use (no broker set, or remote access not set up yet). The UI is the remote tier's, offline; no command can be sent, and `send` throws. It is not `stub`, which stands in for a connected device.
 
-**Selection order (debug):** HTTP (if `transportPreference == http` in `pairedVehicleProvider`) → BLE (if `BleReady`) → LAN (while `lanLinkProvider` holds a link) → the MQTT relay, when the vehicle has broker settings, a pinned device identity and an enrolled client key. The HTTP branch is compiled away in release builds via `kDebugMode`. Android allows cleartext (plain HTTP) traffic only in debug builds: `android:usesCleartextTraffic` lives in `android/app/src/debug/AndroidManifest.xml`, not the main manifest. `vehicleStateProvider` uses `ref.watch(carTransportProvider)` to re-subscribe on transport switch.
+**Selection order (debug):** HTTP (if `transportPreference == http` in `pairedVehicleProvider`) → BLE (if `BleReady`) → LAN (while `lanLinkProvider` holds a link) → the MQTT relay, when the vehicle has broker settings, a pinned device identity and an enrolled client key → `none`. The HTTP branch is compiled away in release builds via `kDebugMode`. Android allows cleartext (plain HTTP) traffic only in debug builds: `android:usesCleartextTraffic` lives in `android/app/src/debug/AndroidManifest.xml`, not the main manifest. `vehicleStateProvider` uses `ref.watch(carTransportProvider)` to re-subscribe on transport switch.
 
 ### LAN direct
 The app reaches the device over TCP on the local network (contracts `docs/lan.md`), with the secure channel on the connection: `LanCarTransport` (`lib/transport/lan_transport.dart`) only returns once the handshake with the pinned device key succeeded, so an address is only a hint and a wrong host just fails. The constants come from `lan_constants.g.dart`.
@@ -145,7 +146,7 @@ The device decides which commands it accepts right now and reports it (firmware 
 *   Over BLE, the LAN and the relay a command is enabled only while the device says it accepts it, so the buttons are greyed out right after connecting until the first report. The stub and HTTP debug transports may not report anything, so there the buttons stay enabled and the device rejects what it can't do.
 
 ### Dashboard (`lib/screens/dashboard/`)
-`DashboardScreen` is the one screen for every vehicle. It reads the current vehicle's description and shows the layout from `dashboardLayoutProvider` (the user's, else `VehicleDefinition.defaultLayout`) for the tier from `dashboardTierProvider`: **remote** over MQTT and the LAN and for a phone not reported as validated, **Bluetooth** for a validated phone over BLE or HTTP and for the stub. `dashboardTierFor` gives the link's own tier. The connection pill names the link (`TransportType.link`), and the settings sections that need system commands follow `carriesSystemCommands`. Gate on the transport type, never on the vehicle.
+`DashboardScreen` is the one screen for every vehicle. It reads the current vehicle's description and shows the layout from `dashboardLayoutProvider` (the user's, else `VehicleDefinition.defaultLayout`) for the tier from `dashboardTierProvider`: **remote** over MQTT and the LAN, without a link, and for a phone not reported as validated, **Bluetooth** for a validated phone over BLE or HTTP and for the stub. `dashboardTierFor` gives the link's own tier. The connection pill names the link (`TransportType.link`), and the settings sections that need system commands follow `carriesSystemCommands`. Gate on the transport type, never on the vehicle.
 
 *   **Tiles:** `catalogGridItems` turns the layout into `TileGrid` items. Over MQTT advanced tiles are left out; a tile whose command is `hidden` is left out on both tiers.
 *   **Saved layouts:** stored per vehicle and `DashboardGrid` under `PairedVehicleConfig.storageKey`, the vehicle's id. They hold only tile ids and sizes; `sanitizeLayout` drops what the catalog no longer has when reading, and tiles a newer app adds are left to "Add a tile".

@@ -197,6 +197,13 @@ void main() {
       );
     });
 
+    test('without a link, nothing is available', () {
+      expect(
+        state(null, TransportType.none, CommandSet.basic, 1),
+        CommandUiState.disabled,
+      );
+    });
+
     test('on the debug transports, the device decides', () {
       for (final t in [TransportType.stub, TransportType.http]) {
         expect(state(null, t, CommandSet.basic, 1), CommandUiState.enabled);

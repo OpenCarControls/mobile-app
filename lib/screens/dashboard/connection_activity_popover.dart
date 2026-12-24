@@ -237,6 +237,8 @@ class _ContentState extends ConsumerState<_Content> {
             TransportType.ble ||
             TransportType.stub ||
             TransportType.http => 'Connected over Bluetooth',
+            // Never live.
+            TransportType.none => 'Offline',
           }
         : 'Offline';
     final detail = _statusDetail(snapshot, entries, now);

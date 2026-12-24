@@ -258,9 +258,11 @@ final commandUnavailableReasonProvider = Provider.family<String, CommandKey>((
 });
 
 extension on TransportType {
-  /// Whether the device reports command availability over this transport.
+  /// Whether a command needs the device to have reported it available. True
+  /// without a link too: nothing can be sent then.
   bool get waitsForAvailability =>
       this == TransportType.ble ||
       this == TransportType.lan ||
-      this == TransportType.mqtt;
+      this == TransportType.mqtt ||
+      this == TransportType.none;
 }
