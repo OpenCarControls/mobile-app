@@ -12,10 +12,13 @@ import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
+import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
+import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/dashboard/dashboard_screen.dart';
 import 'package:open_car_app/transport/car_transport.dart';
+import 'package:open_car_app/widgets/vehicle_command_feedback.dart';
 
 const _remoteId = '00:11:22:33:44:55';
 
@@ -27,6 +30,9 @@ const _remoteId = '00:11:22:33:44:55';
 /// [refuseAfter] the link never comes up: the attempt goes `connecting`, then
 /// `disconnected` after that long. Each call to [connectToDevice] counts as one
 /// attempt and cancelling its stream counts as a disconnect.
+///
+/// Like the plugin, a write without a link opens one that nothing reports
+/// ([strayLink]), and while it is up [connectToDevice] stays silent.
 class _FakeBle implements FlutterReactiveBle {
   _FakeBle({
     this.mtuFails = false,
@@ -52,9 +58,15 @@ class _FakeBle implements FlutterReactiveBle {
   int disconnects = 0;
   int discoverCalls = 0;
   StreamController<ConnectionStateUpdate>? _link;
+  bool _linkUp = false;
+  bool strayLink = false;
+
+  /// The writes waiting for the test to end them.
+  final writes = <Completer<void>>[];
 
   /// The device hangs up: `disconnected`, then the stream ends.
   void dropLink() {
+    _linkUp = false;
     final link = _link!;
     link.add(
       const ConnectionStateUpdate(
@@ -88,8 +100,10 @@ class _FakeBle implements FlutterReactiveBle {
     Timer? refusal;
     controller = StreamController<ConnectionStateUpdate>(
       onListen: () {
+        if (strayLink) return;
         final refuseAfter = this.refuseAfter;
         if (refuseAfter == null) {
+          _linkUp = true;
           emit(DeviceConnectionState.connected);
           return;
         }
@@ -101,6 +115,8 @@ class _FakeBle implements FlutterReactiveBle {
       },
       onCancel: () {
         refusal?.cancel();
+        _linkUp = false;
+        strayLink = false;
         disconnects++;
         events.add('disconnect $id');
         return teardownGate?.future;
@@ -115,6 +131,22 @@ class _FakeBle implements FlutterReactiveBle {
     await mtuGate?.future;
     if (mtuFails) throw Exception('MTU request failed');
     return this.mtu;
+  }
+
+  @override
+  Stream<List<int>> subscribeToCharacteristic(
+    QualifiedCharacteristic characteristic,
+  ) => const Stream.empty();
+
+  @override
+  Future<void> writeCharacteristicWithResponse(
+    QualifiedCharacteristic characteristic, {
+    required List<int> value,
+  }) {
+    if (!_linkUp) strayLink = true;
+    final write = Completer<void>();
+    writes.add(write);
+    return write.future;
   }
 
   @override
@@ -175,6 +207,7 @@ ProviderContainer _container(
   final container = ProviderContainer(
     overrides: [
       bleProvider.overrideWithValue(ble),
+      bleSourceDeviceIdProvider.overrideWithValue(const [1]),
       initialPairedVehiclesProvider.overrideWithValue(
         vehicles ??
             PairedVehicles.of(
@@ -290,6 +323,68 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(ble.connectCalls, 2);
     expect(container.read(bleConnectionProvider), isA<BleReady>());
+    container.dispose();
+  });
+
+  testWidgets('a command in flight when the link drops fails readably, and the '
+      'app reconnects', (tester) async {
+    final ble = _FakeBle(hasCarService: true);
+    final container = _container(ble);
+    container.listen(vehicleStateProvider, (_, _) {});
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(bleConnectionProvider), isA<BleReady>());
+
+    Object? error;
+    unawaited(
+      container
+          .read(vehicleStateProvider.notifier)
+          .sendBasicCommand([1])
+          .then((_) {}, onError: (Object e) => error = e),
+    );
+    await tester.pump();
+    expect(ble.writes, hasLength(1));
+
+    // The write fails just before the app hears that the link is gone.
+    ble.writes.single.completeError(Exception('GATT 147'));
+    await tester.pump();
+    ble.dropLink();
+    await tester.pump(const Duration(seconds: 1));
+    expect(ble.writes, hasLength(1), reason: 'no retry without a link');
+    expect(ble.strayLink, isFalse);
+    expect(error, isA<CarLinkLostException>());
+    expect(
+      vehicleCommandErrorText(error!),
+      'The connection to the vehicle was lost. '
+      'The command may not have been sent.',
+    );
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 1));
+    expect(ble.connectCalls, 2);
+    expect(container.read(bleConnectionProvider), isA<BleReady>());
+    container.dispose();
+  });
+
+  testWidgets('an attempt that stays silent is replaced', (tester) async {
+    // The plugin already holds a link the app doesn't know about.
+    final ble = _FakeBle(hasCarService: true)..strayLink = true;
+    final container = _container(ble);
+    container.listen(bleConnectionProvider, (_, _) {});
+
+    await tester.pump(const Duration(seconds: 32));
+    expect(ble.connectCalls, 1);
+    expect(container.read(bleConnectionProvider), isA<BleConnecting>());
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(ble.disconnects, 1, reason: 'that link is dropped');
+    await tester.pump(const Duration(seconds: 1));
+    expect(ble.connectCalls, 2);
+    expect(container.read(bleConnectionProvider), isA<BleReady>());
+    expect(container.read(bleBondLostProvider), isFalse);
+
+    // A link that is up is left alone.
+    await tester.pump(const Duration(minutes: 2));
+    expect(ble.connectCalls, 2);
     container.dispose();
   });
 
