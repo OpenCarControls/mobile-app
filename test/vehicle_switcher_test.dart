@@ -280,11 +280,11 @@ void main() {
       expect(find.text('Unpair City car?'), findsOneWidget);
       expect(
         find.text(
-          'City car will be removed from this app. To use it again, put the '
-          'device in pairing mode and pair again.\n\n'
+          'City car will be removed from this app.\n\n'
           "It isn't connected over Bluetooth. The device keeps this phone's "
           'pairing until a validated phone removes it, or its paired phones '
-          'are reset (see Help).\n\n'
+          'are reset (see Help). Until then, this phone can pair with it '
+          'again without pairing mode.\n\n'
           'Your other vehicles are not affected.',
         ),
         findsOneWidget,
@@ -331,11 +331,11 @@ void main() {
 
       expect(
         find.text(
-          'EV6 will be removed from this app. To use it again, put the device '
-          'in pairing mode and pair again.\n\n'
+          'EV6 will be removed from this app.\n\n'
           "It isn't connected over Bluetooth. The device keeps this phone's "
           'pairing until a validated phone removes it, or its paired phones '
-          'are reset (see Help).',
+          'are reset (see Help). Until then, this phone can pair with it '
+          'again without pairing mode.',
         ),
         findsOneWidget,
       );

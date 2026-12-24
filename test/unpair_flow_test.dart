@@ -90,6 +90,9 @@ class _Bond implements BluetoothBond {
     forgotten.add(address);
     return forgets;
   }
+
+  @override
+  Future<List<BondedDevice>> bondedDevices() async => const [];
 }
 
 void main() {

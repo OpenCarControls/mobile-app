@@ -48,6 +48,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "forgetDevice" ->
                         result.success(forgetDevice(call.argument<String>("address")))
+                    "bondedDevices" -> result.success(bondedDevices())
                     else -> result.notImplemented()
                 }
             }
@@ -67,6 +68,27 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             Log.w("MainActivity", "Can't forget the Bluetooth device", e)
             false
+        }
+
+    /**
+     * The Bluetooth LE devices this phone is bonded with. The services are
+     * those Android remembers, if any. Empty without the permission or with
+     * Bluetooth off.
+     */
+    private fun bondedDevices(): List<Map<String, Any?>> =
+        try {
+            getSystemService(BluetoothManager::class.java).adapter.bondedDevices
+                .filter { it.type != BluetoothDevice.DEVICE_TYPE_CLASSIC }
+                .map { device ->
+                    mapOf(
+                        "address" to device.address,
+                        "name" to device.name,
+                        "uuids" to device.uuids.orEmpty().map { it.toString() },
+                    )
+                }
+        } catch (e: Exception) {
+            Log.w("MainActivity", "Can't list the bonded Bluetooth devices", e)
+            emptyList()
         }
 
     private fun pickTextFile(result: MethodChannel.Result) {

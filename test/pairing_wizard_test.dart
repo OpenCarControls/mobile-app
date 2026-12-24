@@ -13,6 +13,7 @@ import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/main.dart';
+import 'package:open_car_app/platform/bluetooth_bond.dart';
 import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
 import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
@@ -243,11 +244,26 @@ Future<void> _advance(WidgetTester tester) async {
   }
 }
 
+/// Android's bonded devices.
+class _FakeBond implements BluetoothBond {
+  const _FakeBond(this.devices);
+
+  final List<BondedDevice> devices;
+
+  @override
+  Future<List<BondedDevice>> bondedDevices() async => devices;
+
+  @override
+  Future<bool> forget(String address) async => true;
+}
+
 Future<void> _startApp(
   WidgetTester tester,
   FlutterReactiveBle ble,
-  _FakeTransport transport,
-) async {
+  _FakeTransport transport, {
+  List<BondedDevice> bonded = const [],
+  PairedVehicleConfig? paired,
+}) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -255,9 +271,14 @@ Future<void> _startApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (paired != null)
+          initialPairedVehiclesProvider.overrideWithValue(
+            PairedVehicles.of(paired),
+          ),
         bleProvider.overrideWithValue(ble),
         bleSourceDeviceIdProvider.overrideWithValue(const [1, 2, 3]),
         carTransportProvider.overrideWithValue(transport),
+        bluetoothBondProvider.overrideWithValue(_FakeBond(bonded)),
       ],
       child: const OpenCarApp(),
     ),
@@ -267,9 +288,10 @@ Future<void> _startApp(
 Future<void> _scan(
   WidgetTester tester,
   FlutterReactiveBle ble,
-  _FakeTransport transport,
-) async {
-  await _startApp(tester, ble, transport);
+  _FakeTransport transport, {
+  List<BondedDevice> bonded = const [],
+}) async {
+  await _startApp(tester, ble, transport, bonded: bonded);
   await tester.tap(find.text('Start'));
   await _advance(tester);
 }
@@ -397,6 +419,123 @@ void main() {
       expect(find.text('OpenCar-17E4'), findsOneWidget);
       expect(find.textContaining('not in pairing mode'), findsNothing);
       expect(find.text('Help'), findsOneWidget);
+    });
+  });
+
+  group('a device Android is already bonded with', () {
+    const device = BondedDevice(address: _id, name: 'OpenCar-17E4');
+
+    testWidgets('pairs without being found by the scan', (tester) async {
+      final transport = _FakeTransport();
+      await _scan(tester, _FakeBle(finds: false), transport, bonded: [device]);
+
+      expect(find.text('Looking for your vehicle…'), findsOneWidget);
+      await tester.tap(find.text('OpenCar-17E4'));
+      await _advance(tester);
+      expect(find.text('Vehicle found'), findsOneWidget);
+      expect(find.textContaining('works without pairing mode'), findsOneWidget);
+
+      await tester.tap(find.text('Pair'));
+      await _advance(tester);
+      expect(find.text('Connecting to your vehicle…'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppEntryRouter)),
+      );
+      expect(container.read(pairedVehicleProvider)?.bleRemoteId, _id);
+    });
+
+    testWidgets('is still offered when the scan times out', (tester) async {
+      await _scan(
+        tester,
+        _FakeBle(finds: false),
+        _FakeTransport(),
+        bonded: [device],
+      );
+      await tester.pump(
+        const Duration(seconds: virtual_car.kBleScanTimeoutSeconds + 1),
+      );
+      await _advance(tester);
+
+      expect(find.text('No vehicle found'), findsOneWidget);
+      await tester.tap(find.text('OpenCar-17E4'));
+      await _advance(tester);
+      expect(find.text('Vehicle found'), findsOneWidget);
+    });
+
+    testWidgets('is recognised by its service or its name', (tester) async {
+      await _scan(
+        tester,
+        _FakeBle(finds: false),
+        _FakeTransport(),
+        bonded: const [
+          device,
+          BondedDevice(
+            address: '00:00:00:00:00:01',
+            name: 'Renamed',
+            serviceUuids: [virtual_car.kBleServiceUuid],
+          ),
+          BondedDevice(address: '00:00:00:00:00:02', name: 'Headphones'),
+        ],
+      );
+
+      expect(find.text('OpenCar-17E4'), findsOneWidget);
+      expect(find.text('Renamed'), findsOneWidget);
+      expect(find.text('Headphones'), findsNothing);
+    });
+
+    for (final link in [_Link.silent, _Link.dropsDuringBonding]) {
+      testWidgets('that lost its bond (${link.name}) ends in the way out', (
+        tester,
+      ) async {
+        await _scan(
+          tester,
+          _FakeBle(finds: false, link: link),
+          _FakeTransport(),
+          bonded: [device],
+        );
+        await tester.tap(find.text('OpenCar-17E4'));
+        await _advance(tester);
+        await tester.tap(find.text('Pair'));
+        await _advance(tester);
+        await tester.pump(const Duration(seconds: 31));
+        await _advance(tester);
+
+        expect(find.text('Could not connect'), findsOneWidget);
+        expect(find.textContaining('forget it in Android'), findsOneWidget);
+      });
+    }
+
+    testWidgets('is not offered when the app has its vehicle', (tester) async {
+      await _startApp(
+        tester,
+        _FakeBle(finds: false),
+        _FakeTransport(),
+        bonded: const [
+          device,
+          BondedDevice(address: '00:00:00:00:00:01', name: 'OpenCar-0001'),
+        ],
+        paired: const PairedVehicleConfig(
+          id: 'mine',
+          vehicleId: virtual_car.kPlatformName,
+          bleRemoteId: _id,
+          transportPreference: TransportPreference.ble,
+        ),
+      );
+      await _advance(tester);
+      unawaited(
+        Navigator.of(
+          tester.element(_dashboard),
+        ).push(PairingWizardScreen.addVehicleRoute()),
+      );
+      await _advance(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Start'));
+      await _advance(tester);
+
+      expect(find.text('OpenCar-0001'), findsOneWidget);
+      expect(find.text('OpenCar-17E4'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await _advance(tester);
     });
   });
 
