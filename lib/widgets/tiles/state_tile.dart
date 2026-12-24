@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:open_car_app/models/tile_catalog.dart';
@@ -47,11 +48,17 @@ class StateTile extends StatelessWidget {
           maxLines: 1,
           style: TextStyle(color: tokens.textSecondary),
         ),
+        if (value?.warning != null) ...[
+          const SizedBox(width: 4),
+          Icon(Symbols.warning, size: 16, color: tokens.danger),
+        ],
       ],
     );
-    final valueStyle = large
-        ? AppTextStyles.statValue.copyWith(fontSize: 36, height: 1.1)
-        : AppTextStyles.statValue;
+    final valueStyle =
+        (large
+                ? AppTextStyles.statValue.copyWith(fontSize: 36, height: 1.1)
+                : AppTextStyles.statValue)
+            .copyWith(color: value?.warning != null ? tokens.danger : null);
     final valueText = Text.rich(
       TextSpan(
         children: [

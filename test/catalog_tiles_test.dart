@@ -69,7 +69,11 @@ final _odometer = StateTileDefinition(
   tier: TileTier.basic,
   history: _odometerSeries,
   value: (s, units) => _basic(s).hasOdometer()
-      ? TileValue('${_basic(s).odometer}', unit: 'km')
+      ? TileValue(
+          '${_basic(s).odometer}',
+          unit: 'km',
+          warning: _basic(s).odometer == 13 ? 'low' : null,
+        )
       : null,
 );
 
@@ -308,6 +312,14 @@ void main() {
     testWidgets('announces its value', (tester) async {
       await pump(tester, BasicState(odometer: 22916), tileId: 'odometer');
       expect(find.bySemanticsLabel('Odometer, 22916 km'), findsOneWidget);
+    });
+
+    testWidgets('marks a value with a warning', (tester) async {
+      await pump(tester, BasicState(odometer: 12), tileId: 'odometer');
+      expect(find.byIcon(Symbols.warning), findsNothing);
+      await pump(tester, BasicState(odometer: 13), tileId: 'odometer');
+      expect(find.byIcon(Symbols.warning), findsOneWidget);
+      expect(find.bySemanticsLabel('Odometer, 13 km low'), findsOneWidget);
     });
 
     testWidgets('shows a dash for an unknown value', (tester) async {
