@@ -8,13 +8,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_car_app/screens/wifi_screen.dart';
 import 'package:open_car_app/cars/virtual_car/constants.g.dart' as virtual_car;
 import 'package:open_car_app/cars/virtual_car/skin.dart';
+import 'package:open_car_app/config/mqtt_broker_settings.dart';
+import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/main.dart';
+import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/ble_provider.dart';
 import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
+import 'package:open_car_app/providers/mqtt_relay_provider.dart';
+import 'package:open_car_app/providers/notification_settings_provider.dart';
+import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/screens/pairing_wizard_screen.dart';
+import 'package:open_car_app/secure/client_key.dart';
 import 'package:open_car_app/theme/app_theme.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/theme/vehicle_skin.dart';
@@ -42,8 +49,11 @@ class _FakeBle implements FlutterReactiveBle {
     this.name = 'OpenCar-17E4',
     this.finds = true,
     this.link = _Link.pairs,
+    this.others = const [],
   });
 
+  /// Other devices the scan finds first.
+  final List<String> others;
   final String name;
   final bool finds;
   _Link link;
@@ -63,16 +73,17 @@ class _FakeBle implements FlutterReactiveBle {
     ScanMode scanMode = ScanMode.balanced,
     bool requireLocationServicesEnabled = true,
   }) => finds
-      ? Stream.value(
-          DiscoveredDevice(
-            id: _id,
-            name: name,
-            serviceData: const {},
-            manufacturerData: Uint8List(0),
-            rssi: -50,
-            serviceUuids: const [],
-          ),
-        )
+      ? Stream.fromIterable([
+          for (final id in [...others, _id])
+            DiscoveredDevice(
+              id: id,
+              name: name,
+              serviceData: const {},
+              manufacturerData: Uint8List(0),
+              rssi: -50,
+              serviceUuids: const [],
+            ),
+        ])
       : const Stream.empty();
 
   @override
@@ -127,6 +138,19 @@ class _FakeBle implements FlutterReactiveBle {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MemoryStore implements SecretStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
 }
 
 class _FakeTransport implements CarTransport {
@@ -817,6 +841,102 @@ void main() {
         _tokensOn(tester, find.text('Start')).accent,
         defaultSkin.accentsFor(Brightness.light).accent,
       );
+    });
+  });
+
+  group('pairing again', () {
+    const vehicle = PairedVehicleConfig(
+      id: 'mine',
+      name: 'Mine',
+      vehicleId: virtual_car.kPlatformName,
+      bleRemoteId: _id,
+      transportPreference: TransportPreference.ble,
+    );
+
+    /// The dashboard of [vehicle], whose device lost this phone's bond.
+    Future<ProviderContainer> open(
+      WidgetTester tester,
+      _FakeBle ble,
+      MqttBrokerStore broker,
+    ) async {
+      final transport = _FakeTransport();
+      addTearDown(transport.dispose);
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            initialPairedVehiclesProvider.overrideWithValue(
+              PairedVehicles.of(vehicle),
+            ),
+            initialNotifyingVehiclesProvider.overrideWithValue({'mine'}),
+            mqttBrokerStoreProvider.overrideWithValue(broker),
+            bleProvider.overrideWithValue(ble),
+            bleSourceDeviceIdProvider.overrideWithValue(const [1, 2, 3]),
+            carTransportProvider.overrideWithValue(transport),
+          ],
+          child: const OpenCarApp(),
+        ),
+      );
+      await _advance(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppEntryRouter)),
+      );
+      container.read(bleBondLostProvider.notifier).report(true);
+      await _advance(tester);
+      await tester.pump(const Duration(seconds: 1)); // The banner slides in.
+      await tester.ensureVisible(find.text('Pair again'));
+      await tester.pump();
+      await tester.tap(find.text('Pair again'));
+      await _advance(tester);
+      await tester.pump(const Duration(seconds: 1));
+      return container;
+    }
+
+    testWidgets('keeps the vehicle and its settings', (tester) async {
+      final broker = MqttBrokerStore(_MemoryStore());
+      await broker.save(
+        'mine',
+        const MqttBrokerSettings(url: 'mqtt://broker.lan'),
+      );
+      // Another device in pairing mode nearby isn't the one to pair again.
+      final ble = _FakeBle(others: ['00:00:00:00:00:01']);
+      final container = await open(tester, ble, broker);
+
+      expect(find.textContaining('keeps this vehicle'), findsOneWidget);
+      expect(container.read(blePausedProvider), isTrue);
+
+      await tester.tap(find.text('Start'));
+      await _advance(tester);
+      expect(find.text(_id), findsOneWidget);
+      await tester.tap(find.text('Pair'));
+      await _advance(tester);
+
+      expect(container.read(blePausedProvider), isFalse);
+      final paired = container.read(pairedVehiclesProvider).vehicles.single;
+      expect((paired.id, paired.name), ('mine', 'Mine'));
+      expect(container.read(notificationSettingsProvider), {'mine'});
+      expect(await broker.load('mine'), isNotNull);
+      expect(await broker.isDevicePending('mine'), isTrue);
+
+      await tester.tap(find.text('Not now'));
+      await _advance(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('closing it changes nothing', (tester) async {
+      final broker = MqttBrokerStore(_MemoryStore());
+      final container = await open(tester, _FakeBle(), broker);
+
+      await tester.tap(find.byTooltip('Close'));
+      await _advance(tester);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(_dashboard, findsOneWidget);
+      expect(container.read(blePausedProvider), isFalse);
+      expect(container.read(pairedVehicleProvider), same(vehicle));
     });
   });
 

@@ -14,6 +14,7 @@ import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/transport/mqtt_certificate_probe.dart';
 import 'package:open_car_app/transport/mqtt_tls.dart';
+import 'package:open_car_app/widgets/notifications_offer.dart';
 import 'package:open_car_app/widgets/settings_rows.dart';
 
 /// The MQTT broker that relays the current vehicle's secure channel when the
@@ -325,6 +326,7 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
   /// Saves [settings] on the phone (null removes them), then sends them to
   /// the device, or leaves them waiting for the next Bluetooth connection.
   Future<void> _store(MqttBrokerSettings? settings) async {
+    var offer = false;
     setState(() {
       _saving = true;
       _error = null;
@@ -343,16 +345,21 @@ class _MqttBrokerScreenState extends ConsumerState<MqttBrokerScreen> {
       final syncState = ref.read(mqttBrokerDeviceSyncProvider);
       final done = _savedMessage(removed: settings == null, sync: syncState);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
-      if (widget.fromWizard &&
-          settings != null &&
+      if (settings != null &&
           syncState.status != MqttBrokerDeviceSyncStatus.refused) {
-        Navigator.of(context).pop(true);
+        // The wizard offers notifications itself.
+        if (widget.fromWizard) {
+          Navigator.of(context).pop(true);
+        } else {
+          offer = true;
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = "Couldn't save the broker: $e");
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+    if (offer && mounted) await offerNotifications(context, ref);
   }
 
   static String _savedMessage({

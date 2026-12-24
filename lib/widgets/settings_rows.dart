@@ -166,6 +166,7 @@ Future<bool> confirmSettingsAction(
   required String title,
   required String message,
   required String action,
+  String cancel = 'Cancel',
   bool danger = false,
 }) async {
   final tokens = context.tokens;
@@ -177,7 +178,7 @@ Future<bool> confirmSettingsAction(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: Text(cancel),
         ),
         FilledButton(
           style: danger

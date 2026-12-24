@@ -43,6 +43,8 @@ class NotificationSettingsNotifier extends Notifier<Set<String>> {
   Future<bool> setCurrent(bool on) async {
     final key = ref.read(pairedVehicleProvider)?.storageKey;
     if (key == null) return false;
+    // The user knows about them now: no need to offer them later.
+    await markNotificationsOffered(key);
     if (on && !await ref.read(notificationPermissionProvider)()) return false;
     final next = {...state};
     on ? next.add(key) : next.remove(key);
@@ -50,6 +52,13 @@ class NotificationSettingsNotifier extends Notifier<Set<String>> {
     await saveNotifyingVehicles(next);
     await ref.read(stateCheckSchedulerProvider)(any: next.isNotEmpty);
     return true;
+  }
+
+  /// Remembers that notifications were offered for the current vehicle.
+  /// Returns whether that is the first time.
+  Future<bool> markOffered() async {
+    final key = ref.read(pairedVehicleProvider)?.storageKey;
+    return key != null && await markNotificationsOffered(key);
   }
 
   /// Forgets an unpaired vehicle.

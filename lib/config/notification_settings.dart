@@ -1,6 +1,6 @@
 /// What the background check of the last-known state keeps in
-/// SharedPreferences: which vehicles notify, and the state each one last
-/// notified from.
+/// SharedPreferences: which vehicles notify or were offered to, and the
+/// state each one last notified from.
 library;
 
 import 'dart:convert';
@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _kEnabledKey = 'notifications_enabled_vehicles';
+const _kOfferedKey = 'notifications_offered_vehicles';
 const _kLastStatePrefix = 'notifications_last_state_';
 
 /// The vehicles (by storage key) the user turned notifications on for.
@@ -22,6 +23,16 @@ Future<void> saveNotifyingVehicles(
 ]) async {
   final store = prefs ?? await SharedPreferences.getInstance();
   await store.setStringList(_kEnabledKey, vehicles.toList()..sort());
+}
+
+/// Remembers that notifications were offered for [vehicleKey], or chosen in
+/// Settings. Returns whether that is new.
+Future<bool> markNotificationsOffered(String vehicleKey) async {
+  final store = await SharedPreferences.getInstance();
+  final offered = (store.getStringList(_kOfferedKey) ?? const []).toSet();
+  if (!offered.add(vehicleKey)) return false;
+  await store.setStringList(_kOfferedKey, offered.toList()..sort());
+  return true;
 }
 
 /// The basic state the background check last read for a vehicle, and when
@@ -64,13 +75,20 @@ class NotifiedState {
     );
   }
 
-  /// Forgets [vehicleKey]'s notification setting and last state.
+  /// Forgets [vehicleKey]'s notification setting, offer and last state.
   static Future<void> forget(
     String vehicleKey, [
     SharedPreferences? prefs,
   ]) async {
     final store = prefs ?? await SharedPreferences.getInstance();
     await store.remove('$_kLastStatePrefix$vehicleKey');
+    final offered = store.getStringList(_kOfferedKey) ?? const [];
+    if (offered.contains(vehicleKey)) {
+      await store.setStringList(_kOfferedKey, [
+        for (final key in offered)
+          if (key != vehicleKey) key,
+      ]);
+    }
     final vehicles = await loadNotifyingVehicles(store);
     if (vehicles.remove(vehicleKey)) {
       await saveNotifyingVehicles(vehicles, store);

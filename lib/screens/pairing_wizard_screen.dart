@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/providers/ble_pairing_connect.dart';
 import 'package:open_car_app/providers/can_access_provider.dart';
 import 'package:open_car_app/providers/device_network_provider.dart';
@@ -33,6 +34,7 @@ import 'package:open_car_app/transport/http_transport.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/widgets/can_read_write_approval_dialog.dart';
+import 'package:open_car_app/widgets/notifications_offer.dart';
 import 'package:open_car_app/widgets/wizard_frame.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -81,17 +83,41 @@ enum _Step {
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 class PairingWizardScreen extends ConsumerStatefulWidget {
-  const PairingWizardScreen({super.key, this.addVehicle = false});
+  const PairingWizardScreen({
+    super.key,
+    this.addVehicle = false,
+    this.pairAgain,
+  });
 
   /// Pushed over the app to add another vehicle: it has a close button and
   /// its own heading, and pops when done. The first run has neither, because
   /// there is nothing to go back to.
   final bool addVehicle;
 
+  /// Pushed over the app to pair with this vehicle's device again, because it
+  /// lost this phone's bond. Only that device is looked for, and the vehicle
+  /// keeps its entry and settings. Open it with [openPairAgain].
+  final PairedVehicleConfig? pairAgain;
+
   /// The wizard pushed over the app to add another vehicle.
   static Route<void> addVehicleRoute() => MaterialPageRoute<void>(
     builder: (_) => const PairingWizardScreen(addVehicle: true),
   );
+
+  /// Pairs with the current vehicle's device again. The app's own connection
+  /// to it is paused meanwhile, so that its retries don't get in the way.
+  static Future<void> openPairAgain(BuildContext context, WidgetRef ref) async {
+    final vehicle = ref.read(pairedVehicleProvider);
+    if (vehicle == null) return;
+    final navigator = Navigator.of(context);
+    final paused = ref.read(blePausedProvider.notifier)..pause();
+    await navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => PairingWizardScreen(pairAgain: vehicle),
+      ),
+    );
+    paused.resume();
+  }
 
   @override
   ConsumerState<PairingWizardScreen> createState() =>
@@ -188,6 +214,8 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
         )
         .listen((device) {
           if (_step != _Step.scanning) return;
+          final wanted = widget.pairAgain?.bleRemoteId;
+          if (wanted != null && device.id != wanted) return;
           dev.log('Wizard found device: ${device.id}', name: 'PairingWizard');
           _stopScan();
           if (mounted) {
@@ -232,6 +260,18 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   }
 
   // ── BLE pairing ─────────────────────────────────────────────────────────────
+
+  /// Pairs with the device found. If it is the current vehicle's (added again
+  /// after it lost the bond), the app's own connection to it is paused.
+  Future<void> _pairFound() async {
+    final paused = ref.read(blePausedProvider.notifier);
+    if (ref.read(pairedVehicleProvider)?.bleRemoteId == _foundDeviceId) {
+      paused.pause();
+    }
+    await _pairBle();
+    // To pair again, it stays paused until paired or closed.
+    if (widget.pairAgain == null) paused.resume();
+  }
 
   Future<void> _pairBle() async {
     final deviceId = _foundDeviceId!;
@@ -548,10 +588,13 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   /// Saves the pairing and moves on to the set-up steps.
   Future<void> _savePairing(PairedVehicleConfig config) async {
     // Before pairing, so the router never swaps the wizard for the dashboard.
-    if (!widget.addVehicle) {
+    if (!_pushed) {
       ref.read(wizardSetupPendingProvider.notifier).begin();
     }
+    final paused = ref.read(blePausedProvider.notifier);
     await ref.read(pairedVehiclesProvider.notifier).pair(config);
+    // The set-up steps use the app's own connection.
+    paused.resume();
     if (!mounted) return;
 
     setState(() {
@@ -640,6 +683,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
         ref.read(effectiveMqttBrokerSettingsProvider) != null &&
         !ref.read(notificationSettingsProvider.notifier).current) {
       step = _Step.notifications;
+      unawaited(ref.read(notificationSettingsProvider.notifier).markOffered());
     }
 
     _setupTimer?.cancel();
@@ -720,11 +764,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     if (on) {
       _leave();
     } else {
-      setState(
-        () => _stepError =
-            'Allow notifications for this app in Android settings to turn '
-            'them on.',
-      );
+      setState(() => _stepError = kNotificationsRefusedText);
     }
   }
 
@@ -734,7 +774,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     if (_finished) return;
     _finished = true;
     _setupTimer?.cancel();
-    if (widget.addVehicle) {
+    if (_pushed) {
       Navigator.of(context).pop();
     } else {
       // The router rebuilds to show the dashboard.
@@ -751,6 +791,9 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   }
 
   // ── Build ───────────────────────────────────────────────────────────────────
+
+  /// Pushed over the app, which it goes back to, rather than the first run.
+  bool get _pushed => widget.addVehicle || widget.pairAgain != null;
 
   WizardStage get _stage => switch (_step) {
     _Step.prompt || _Step.scanning => WizardStage.find,
@@ -774,9 +817,13 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     List<Widget> content = const [],
     List<Widget> actions = const [],
   }) => WizardFrame(
-    heading: widget.addVehicle ? 'Add a vehicle' : 'Pair your vehicle',
+    heading: widget.pairAgain != null
+        ? 'Pair again'
+        : widget.addVehicle
+        ? 'Add a vehicle'
+        : 'Pair your vehicle',
     // Pairing can't be abandoned halfway: it would still save the vehicle.
-    onClose: widget.addVehicle && _step != _Step.pairing ? _close : null,
+    onClose: _pushed && _step != _Step.pairing ? _close : null,
     onHelp: _openHelp,
     stage: _stage,
     medallion: medallion,
@@ -789,7 +836,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   @override
   Widget build(BuildContext context) {
     final page = PopScope(
-      canPop: !(widget.addVehicle && _step == _Step.pairing),
+      canPop: !(_pushed && _step == _Step.pairing),
       child: switch (_step) {
         _Step.prompt => _buildPrompt(),
         _Step.scanning => _buildScanning(),
@@ -827,9 +874,16 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
           '${HelpScreen.duration(kBleFirstSetupPairingWindowSeconds)} after it '
           'is powered on. If yours has a pairing button, hold it. Then tap '
           'Start: the app searches for $kBleScanTimeoutSeconds seconds.',
+      content: [
+        if (widget.pairAgain != null)
+          const WizardNote(
+            'First forget the OpenCar device in Android\'s Bluetooth settings, '
+            'if it is listed. The app keeps this vehicle and its settings.',
+          ),
+      ],
       actions: [
         WizardPrimaryButton(label: 'Start', onPressed: _startScan),
-        if (kDebugMode) ...[
+        if (kDebugMode && widget.pairAgain == null) ...[
           WizardSecondaryButton(
             label: 'Use HTTP instead (debug)',
             onPressed: () => setState(() => _httpMode = true),
@@ -909,7 +963,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
           ),
       ],
       actions: [
-        WizardPrimaryButton(label: 'Pair', onPressed: _pairBle),
+        WizardPrimaryButton(label: 'Pair', onPressed: _pairFound),
         WizardSecondaryButton(label: 'Cancel', onPressed: _retry),
       ],
     );
@@ -1092,11 +1146,8 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
   Widget _buildNotifications() {
     return _frame(
       medallion: const WizardMedallion(icon: Symbols.notifications),
-      title: 'Get notified?',
-      body:
-          'The app checks the car about every 15 minutes through your broker '
-          'and tells you when charging finishes or stops, and when the '
-          'battery is low.',
+      title: kNotificationsOfferTitle,
+      body: kNotificationsOfferText,
       content: _errorNote,
       actions: [
         WizardPrimaryButton(

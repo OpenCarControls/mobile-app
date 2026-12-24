@@ -12,6 +12,7 @@ import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/screens/help_screen.dart';
 import 'package:open_car_app/screens/mqtt_broker_screen.dart';
+import 'package:open_car_app/screens/pairing_wizard_screen.dart';
 import 'package:open_car_app/screens/phone_validation_screen.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
 import 'package:open_car_app/theme/app_tokens.dart';
@@ -83,12 +84,12 @@ class DashboardBannerSlot extends ConsumerWidget {
         text:
             'It keeps dropping the connection. Forget the OpenCar device in '
             "Android's Bluetooth settings, put the device in pairing mode, then "
-            'pair again.',
+            'pair again. Your settings are kept.',
         actions: [
           (label: 'Help', onPressed: () => HelpScreen.open(context)),
           (
-            label: 'Unpair and pair again',
-            onPressed: () => ref.read(pairedVehiclesProvider.notifier).unpair(),
+            label: 'Pair again',
+            onPressed: () => PairingWizardScreen.openPairAgain(context, ref),
           ),
         ],
       );

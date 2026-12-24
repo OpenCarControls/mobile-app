@@ -312,6 +312,31 @@ void main() {
     container.dispose();
   });
 
+  testWidgets('pausing ends the link and its retries until resumed', (
+    tester,
+  ) async {
+    final ble = _FakeBle(
+      hasCarService: true,
+      teardownGate: Completer<void>()..complete(),
+    );
+    final container = _container(ble);
+    container.listen(bleConnectionProvider, (_, _) {});
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(bleConnectionProvider), isA<BleReady>());
+    expect(ble.connectCalls, 1);
+
+    container.read(blePausedProvider.notifier).pause();
+    await tester.pump(const Duration(minutes: 2));
+    expect(container.read(bleConnectionProvider), isA<BleDisconnected>());
+    expect(ble.connectCalls, 1);
+
+    container.read(blePausedProvider.notifier).resume();
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(bleConnectionProvider), isA<BleReady>());
+    expect(ble.connectCalls, 2);
+    container.dispose();
+  });
+
   testWidgets('drops during setup with the pairing window open count', (
     tester,
   ) async {

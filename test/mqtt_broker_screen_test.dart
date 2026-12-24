@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:open_car_app/cars/virtual_car/constants.g.dart' as virtual_car;
 import 'package:open_car_app/config/mqtt_broker_settings.dart';
+import 'package:open_car_app/config/notification_settings.dart';
 import 'package:open_car_app/config/paired_vehicle_config.dart';
 import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/platform/text_file_picker.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/mqtt_relay_provider.dart';
+import 'package:open_car_app/providers/notification_settings_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
 import 'package:open_car_app/providers/secure_channel_provider.dart';
 import 'package:open_car_app/screens/mqtt_broker_screen.dart';
@@ -17,6 +19,7 @@ import 'package:open_car_app/theme/app_theme.dart';
 import 'package:open_car_app/theme/vehicle_skin.dart';
 import 'package:open_car_app/transport/car_transport.dart';
 import 'package:open_car_app/transport/mqtt_certificate_probe.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _caPem = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
 
@@ -99,6 +102,7 @@ late _FakeProbe _probe;
 Future<(_MemoryStore, _FakePicker)> _pump(
   WidgetTester tester, {
   MqttBrokerSettings? saved,
+  bool notifications = false,
 }) async {
   tester.view.physicalSize = const Size(400, 3000);
   tester.view.devicePixelRatio = 1;
@@ -120,6 +124,11 @@ Future<(_MemoryStore, _FakePicker)> _pump(
         textFilePickerProvider.overrideWithValue(picker),
         carTransportProvider.overrideWithValue(_UnvalidatedLink()),
         mqttCertificateProbeProvider.overrideWithValue(_probe.call),
+        notificationsSupportedProvider.overrideWithValue(notifications),
+        notificationPermissionProvider.overrideWithValue(() async => true),
+        stateCheckSchedulerProvider.overrideWithValue(
+          ({required bool any}) async {},
+        ),
       ],
       child: MaterialApp(
         theme: buildAppTheme(defaultSkin, Brightness.light),
@@ -146,6 +155,53 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  group('offering notifications', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Future<void> save(WidgetTester tester, String host) async {
+      await tester.enterText(_host, host);
+      await tester.enterText(_username, 'phone');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a saved broker offers them, and they can be turned on', (
+      tester,
+    ) async {
+      await _pump(tester, notifications: true);
+      await save(tester, 'broker.test');
+      expect(find.text('Get notified?'), findsOneWidget);
+
+      await tester.tap(find.text('Turn on'));
+      await tester.pumpAndSettle();
+      expect(await loadNotifyingVehicles(), {_config.storageKey});
+    });
+
+    testWidgets('they are offered only once', (tester) async {
+      await _pump(tester, notifications: true);
+      await save(tester, 'broker.test');
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(await loadNotifyingVehicles(), isEmpty);
+
+      await save(tester, 'other.test');
+      expect(find.text('Get notified?'), findsNothing);
+    });
+
+    testWidgets('removing the broker offers nothing', (tester) async {
+      await _pump(
+        tester,
+        notifications: true,
+        saved: const MqttBrokerSettings(url: 'mqtt://broker.lan'),
+      );
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Remove').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Get notified?'), findsNothing);
+    });
+  });
+
   testWidgets('shows the certificates only for MQTTS', (tester) async {
     await _pump(tester);
     expect(find.text('CA certificate'), findsOneWidget);

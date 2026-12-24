@@ -82,15 +82,34 @@ const _kEarlyDropWindow = Duration(seconds: 10);
 /// fails at the 30 s connection timeout.
 const _kRefusedConnectWindow = Duration(seconds: 5);
 
-/// The current vehicle's BLE device, null when it isn't reached over BLE. All
+/// Whether the app leaves the current vehicle's device alone over BLE, so the
+/// pairing wizard can pair with it again: two connections to one device would
+/// get in each other's way.
+class BlePausedNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void pause() => state = true;
+
+  void resume() => state = false;
+}
+
+final blePausedProvider = NotifierProvider<BlePausedNotifier, bool>(
+  BlePausedNotifier.new,
+);
+
+/// The current vehicle's BLE device, null when it isn't reached over BLE or
+/// while that is paused ([blePausedProvider]). All
 /// the link depends on: it must survive any other change to the pairing, like
 /// a rename or learning the MQTT client ID while connected.
 final _pairedBleDeviceProvider = Provider<String?>(
-  (ref) => ref.watch(
-    pairedVehicleProvider.select(
-      (c) => c != null && c.usesBle ? c.bleRemoteId : null,
-    ),
-  ),
+  (ref) => ref.watch(blePausedProvider)
+      ? null
+      : ref.watch(
+          pairedVehicleProvider.select(
+            (c) => c != null && c.usesBle ? c.bleRemoteId : null,
+          ),
+        ),
 );
 
 /// Early drops in a row after which the device probably no longer has this
