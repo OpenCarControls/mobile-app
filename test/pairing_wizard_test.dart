@@ -505,6 +505,26 @@ void main() {
       });
     }
 
+    for (final link in [_Link.silent, _Link.dropsDuringBonding]) {
+      testWidgets('found by the scan (${link.name}) ends the same way', (
+        tester,
+      ) async {
+        await _scan(
+          tester,
+          _FakeBle(link: link),
+          _FakeTransport(),
+          bonded: [device],
+        );
+        await tester.tap(find.text('Pair'));
+        await _advance(tester);
+        await tester.pump(const Duration(seconds: 31));
+        await _advance(tester);
+
+        expect(find.text('Could not connect'), findsOneWidget);
+        expect(find.textContaining('forget it in Android'), findsOneWidget);
+      });
+    }
+
     testWidgets('is not offered when the app has its vehicle', (tester) async {
       await _startApp(
         tester,
@@ -996,8 +1016,9 @@ void main() {
     Future<ProviderContainer> open(
       WidgetTester tester,
       _FakeBle ble,
-      MqttBrokerStore broker,
-    ) async {
+      MqttBrokerStore broker, {
+      List<BondedDevice> bonded = const [],
+    }) async {
       final transport = _FakeTransport();
       addTearDown(transport.dispose);
       tester.view.physicalSize = const Size(1170, 2532);
@@ -1014,6 +1035,7 @@ void main() {
             bleProvider.overrideWithValue(ble),
             bleSourceDeviceIdProvider.overrideWithValue(const [1, 2, 3]),
             carTransportProvider.overrideWithValue(transport),
+            bluetoothBondProvider.overrideWithValue(_FakeBond(bonded)),
           ],
           child: const OpenCarApp(),
         ),
@@ -1063,6 +1085,24 @@ void main() {
       await _advance(tester);
       await tester.pump(const Duration(seconds: 1));
       expect(_dashboard, findsOneWidget);
+    });
+
+    testWidgets('a bond only Android has ends in the way out', (tester) async {
+      await open(
+        tester,
+        _FakeBle(link: _Link.silent),
+        MqttBrokerStore(_MemoryStore()),
+        bonded: const [BondedDevice(address: _id, name: 'OpenCar-17E4')],
+      );
+      await tester.tap(find.text('Start'));
+      await _advance(tester);
+      await tester.tap(find.text('Pair'));
+      await _advance(tester);
+      await tester.pump(const Duration(seconds: 31));
+      await _advance(tester);
+
+      expect(find.text('Could not connect'), findsOneWidget);
+      expect(find.textContaining('forget it in Android'), findsOneWidget);
     });
 
     testWidgets('closing it changes nothing', (tester) async {

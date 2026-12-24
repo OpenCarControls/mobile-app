@@ -334,8 +334,14 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
     setState(() => _step = _Step.pairing);
 
     final ble = ref.read(bleProvider);
+    // Also for a device the scan found: Android can report one it is bonded
+    // with, under its cached name, outside pairing mode too. Read now, as the
+    // user may have forgotten the device since the scan.
+    final bonded = await ref.read(bluetoothBondProvider).bondedDevices();
+    if (!mounted) return;
+    final androidBonded = bonded.any((device) => device.address == deviceId);
     final window = Duration(
-      seconds: _foundByBond ? _bondedConnectSeconds : kBlePairingWindowSeconds,
+      seconds: androidBonded ? _bondedConnectSeconds : kBlePairingWindowSeconds,
     );
     StreamSubscription<ConnectionStateUpdate>? connSub;
     var bondConfirmed = false;
@@ -489,7 +495,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       );
     } on TimeoutException {
       await connSub?.cancel();
-      if (_foundByBond && !bondConfirmed) return _setBondRefused();
+      if (androidBonded && !bondConfirmed) return _setBondRefused();
       _setError(
         'Make sure the pairing window is still open on the device and try '
         'again.',
@@ -497,7 +503,7 @@ class _PairingWizardScreenState extends ConsumerState<PairingWizardScreen> {
       );
     } on Exception catch (e) {
       await connSub?.cancel();
-      if (_foundByBond && !bondConfirmed) {
+      if (androidBonded && !bondConfirmed) {
         dev.log('Bonded device failed: $e', name: 'PairingWizard');
         return _setBondRefused();
       }
