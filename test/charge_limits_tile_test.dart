@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_car_app/cars/egmp/command_ids.dart';
 import 'package:open_car_app/cars/egmp/egmp_definition.dart';
 import 'package:open_car_app/generated/opencar/cars/egmp/v1/egmp.pb.dart';
-import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/expanded_tiles_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
