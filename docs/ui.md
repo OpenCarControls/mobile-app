@@ -130,7 +130,7 @@ Each kind declares the sizes it supports; bigger sizes show more.
 |---|---|---|
 | Command | 1×1, 2×1 | An icon and, by default, a one-word title. Its state is shown by fill and icon change (lock open or closed). At 2×1 it also shows a caption with the state. |
 | State | 1×1, 2×1, 2×2 | A value with a label. 2×1 adds a sparkline; 2×2 adds a large value, a note and a chart. |
-| Battery or Fuel | 4×1, or 4×2 when open | Level, range and charging state in one tile (see below). When the car's charge limits can be set, a tap opens it to set them. |
+| Battery or Fuel | 4×1, or 4×3 when open | Level, range and charging state in one tile (see below). When the car's charge limits can be set, a tap opens it to set them. |
 | Climate | 4×1, or 4×3 when on | The climate bar and, when on, the target and extras. |
 | Car view | 2×2, 4×2 | The 3D hero as a tile. |
 
@@ -146,7 +146,7 @@ A tile may show different content by state while keeping its place and size. The
 | Exporting power (V2L) | Not mocked; it should show the outgoing power in the same place |
 
 ### Charge limits
-A tap on the Battery tile opens it, and a tap on its top row closes it. This only lasts until the app restarts, and the tile is closed while the layout is edited. Open, it has two sliders on the level bar, on the bar's own 0 to 100 % scale: AC above and DC below, each a handle with its limit (`AC 80%`). Dots on the bar mark the limits the car accepts, and the handles snap to them.
+A tap on the Battery tile opens it, and a tap on its top row closes it. This only lasts until the app restarts, and the tile is closed while the layout is edited. Open, it has two sliders on the level bar, on the bar's own 0 to 100 % scale: AC above and DC below, each a tall handle with its limit (`AC` over `80%`). Dots on the bar mark the limits the car accepts, and the handles snap to them.
 
 *   Dragging moves a handle by as much as the finger moves, from anywhere on its side of the bar. Letting go sends the limit. A tap does nothing, so a stray one can't change a limit.
 *   The handle stays where it was left and pulses until the car answers, which can take several seconds: the device answers once the car reports the new limit. If the car doesn't take it, the handle goes back, red for a moment, and a message says why.

@@ -30,7 +30,7 @@ enum DashboardTier {
 enum TileKind {
   command([TileSpan(1, 1), TileSpan(2, 1)]),
   state([TileSpan(1, 1), TileSpan(2, 1), TileSpan(2, 2)]),
-  // It grows to 4×2 while open, when it has charge limits to set.
+  // It grows to 4×3 while open, when it has charge limits to set.
   energy([TileSpan(4, 1)]),
   // It grows to 4×3 while climate is on, by itself (see [spanFor]).
   climate([TileSpan(4, 1)]),
@@ -241,7 +241,7 @@ final class EnergyTileDefinition extends TileDefinition {
   });
 
   /// The span while open: the level, and a slider on each side of its bar.
-  static const expandedSpan = TileSpan(4, 2);
+  static const expandedSpan = TileSpan(4, 3);
 
   @override
   TileKind get kind => TileKind.energy;

@@ -111,16 +111,16 @@ void main() {
   ) async {
     await pump(tester, open: false);
     expect(height(tester), 64);
-    expect(find.text('AC 80%'), findsNothing);
+    expect(find.text('AC\n80%'), findsNothing);
 
     await tester.tap(find.byType(CatalogTile));
     await tester.pumpAndSettle();
-    expect(height(tester), 136);
-    expect(find.text('AC 80%'), findsOneWidget);
-    expect(find.text('DC 90%'), findsOneWidget);
+    expect(height(tester), 208);
+    expect(find.text('AC\n80%'), findsOneWidget);
+    expect(find.text('DC\n90%'), findsOneWidget);
     expect(
-      tester.getCenter(find.text('AC 80%')).dy,
-      lessThan(tester.getCenter(find.text('DC 90%')).dy),
+      tester.getCenter(find.text('AC\n80%')).dy,
+      lessThan(tester.getCenter(find.text('DC\n90%')).dy),
     );
 
     await tester.tap(find.textContaining('64%'));
@@ -133,12 +133,12 @@ void main() {
   ) async {
     await pump(tester);
     final drag = await tester.startGesture(
-      tester.getCenter(find.text('AC 80%')),
+      tester.getCenter(find.text('AC\n80%')),
     );
     await drag.moveBy(const Offset(-20, 0));
     await drag.moveBy(const Offset(-40, 0));
     await tester.pump();
-    expect(find.text('AC 60%'), findsOneWidget);
+    expect(find.text('AC\n60%'), findsOneWidget);
     expect(sent, isEmpty);
     await drag.up();
     await tester.pump();
@@ -150,25 +150,25 @@ void main() {
       ),
     ]);
     // It stays there until the car answers.
-    expect(find.text('AC 60%'), findsOneWidget);
+    expect(find.text('AC\n60%'), findsOneWidget);
     expect(find.bySemanticsLabel('AC charge limit, sending'), findsOneWidget);
-    await tester.drag(find.text('AC 60%'), const Offset(90, 0));
+    await tester.drag(find.text('AC\n60%'), const Offset(90, 0));
     expect(sent, hasLength(1), reason: 'one at a time');
     answer.complete(null);
     await tester.pumpAndSettle();
-    expect(find.text('AC 80%'), findsOneWidget, reason: "the car's value");
+    expect(find.text('AC\n80%'), findsOneWidget, reason: "the car's value");
   });
 
   testWidgets('it stops at 50 and 100%', (tester) async {
     await pump(tester);
-    await tester.drag(find.text('DC 90%'), const Offset(-280, 0));
+    await tester.drag(find.text('DC\n90%'), const Offset(-280, 0));
     await tester.pump();
     expect(sent.single.limitPercent, 50);
     expect(
       sent.single.chargerType,
       ChargeLimitCommand_ChargerType.CHARGER_TYPE_DC,
     );
-    await tester.drag(find.text('AC 80%'), const Offset(280, 0));
+    await tester.drag(find.text('AC\n80%'), const Offset(280, 0));
     await tester.pump();
     expect(sent.last.limitPercent, 100);
     answer.complete(null);
@@ -179,16 +179,16 @@ void main() {
     tester,
   ) async {
     await pump(tester);
-    await tester.tap(find.text('AC 80%'));
+    await tester.tap(find.text('AC\n80%'));
     final drag = await tester.startGesture(
-      tester.getCenter(find.text('AC 80%')),
+      tester.getCenter(find.text('AC\n80%')),
     );
     await drag.moveBy(const Offset(60, 0));
     await drag.moveBy(const Offset(-60, 0));
     await drag.up();
     await tester.pumpAndSettle();
     expect(sent, isEmpty);
-    expect(find.text('AC 80%'), findsOneWidget);
+    expect(find.text('AC\n80%'), findsOneWidget);
   });
 
   testWidgets('holding the handle first drags it, not the tile', (
@@ -196,7 +196,7 @@ void main() {
   ) async {
     await pump(tester);
     final drag = await tester.startGesture(
-      tester.getCenter(find.text('AC 80%')),
+      tester.getCenter(find.text('AC\n80%')),
     );
     await tester.pump(const Duration(seconds: 1));
     await drag.moveBy(const Offset(15, 0));
@@ -211,12 +211,12 @@ void main() {
 
   testWidgets('a refused limit goes back', (tester) async {
     await pump(tester);
-    await tester.drag(find.text('AC 80%'), const Offset(30, 0));
+    await tester.drag(find.text('AC\n80%'), const Offset(30, 0));
     await tester.pump();
-    expect(find.text('AC 90%'), findsOneWidget);
+    expect(find.text('AC\n90%'), findsOneWidget);
     answer.completeError(Exception('refused'));
     await tester.pumpAndSettle();
-    expect(find.text('AC 80%'), findsOneWidget);
+    expect(find.text('AC\n80%'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     expect(tester.takeException(), isNull);
   });
@@ -225,10 +225,10 @@ void main() {
     tester,
   ) async {
     await pump(tester, availability: CommandUiState.disabled);
-    await tester.drag(find.text('AC 80%'), const Offset(60, 0));
+    await tester.drag(find.text('AC\n80%'), const Offset(60, 0));
     await tester.pump();
     expect(find.text('Not available right now.'), findsOneWidget);
-    expect(find.text('AC 80%'), findsOneWidget);
+    expect(find.text('AC\n80%'), findsOneWidget);
     expect(sent, isEmpty);
   });
 
@@ -269,11 +269,11 @@ void main() {
       basic: BasicState(batterySoc: 64, dcChargeLimitPercent: 100),
       textScale: 1.5,
     );
-    expect(find.text('AC $kNoValue'), findsOneWidget);
-    expect(find.text('DC 100%'), findsOneWidget);
+    expect(find.text('AC\n$kNoValue'), findsOneWidget);
+    expect(find.text('DC\n100%'), findsOneWidget);
     expect(tester.takeException(), isNull);
     expect(
-      tester.getRect(find.text('DC 100%')).bottom,
+      tester.getRect(find.text('DC\n100%')).bottom,
       lessThan(tester.getRect(find.byType(CatalogTile)).bottom),
     );
   });

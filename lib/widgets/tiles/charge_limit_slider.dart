@@ -15,12 +15,12 @@ import 'package:open_car_app/widgets/tiles/command_control.dart';
 import 'package:open_car_app/widgets/tiles/state_tile.dart';
 import 'package:open_car_app/widgets/tiles/tile_context.dart';
 
-const _handleWidth = 68.0;
-const _handleHeight = 26.0;
+const _handleWidth = 58.0;
+const _handleHeight = 56.0;
 
 /// Between the handle and the level bar.
-const _pointerLength = 6.0;
-const _pointerWidth = 2.0;
+const _pointerLength = 10.0;
+const _pointerWidth = 3.0;
 
 /// How far past the bar's end the handle can go, so that the pointer meets its
 /// flat side at 100%. Less than the tile's padding.
@@ -235,9 +235,18 @@ class _ChargeLimitSliderState extends ConsumerState<ChargeLimitSlider> {
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${widget.current.label} ${percent(value) ?? kNoValue}',
-                    style: AppTextStyles.buttonTitle.copyWith(color: onColor),
+                  child: Text.rich(
+                    TextSpan(
+                      text: '${widget.current.label}\n',
+                      style: AppTextStyles.buttonTitle.copyWith(color: onColor),
+                      children: [
+                        TextSpan(
+                          text: percent(value) ?? kNoValue,
+                          style: AppTextStyles.statValue,
+                        ),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ),

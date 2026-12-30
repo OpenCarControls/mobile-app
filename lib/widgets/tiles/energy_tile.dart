@@ -132,9 +132,9 @@ class EnergyTile extends ConsumerWidget {
     );
 
     if (open) {
-      // Follows the text size like the grid's rows, which it fills: 4×2.
+      // Follows the text size like the grid's rows, which it fills: 4×3.
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      final sliderHeight = 42 * scale + 4;
+      final sliderHeight = 74 * scale + 8;
       Widget slider(ChargeCurrent current) => SizedBox(
         height: sliderHeight,
         child: ChargeLimitSlider(
@@ -216,7 +216,7 @@ class _LevelBar extends StatelessWidget {
 
   /// The height between the sliders.
   static const openHeight = 8.0;
-  static const _stopSize = 3.0;
+  static const _stopSize = 4.0;
 
   @override
   Widget build(BuildContext context) {
