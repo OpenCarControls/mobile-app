@@ -12,13 +12,14 @@ import 'package:open_car_app/theme/app_tokens.dart';
 import 'package:open_car_app/widgets/tiles/state_tile.dart';
 import 'package:open_car_app/widgets/tiles/tile_grid.dart';
 
-/// Below this a tire is marked low: about 20% under the 250 kPa (36 psi) on
-/// most E-GMP door labels. The car's own warning isn't decoded.
+/// At this or below, a tire is marked low: about 20% under the 250 kPa (36 psi)
+/// on most E-GMP door labels. It is 29 psi, 200 kPa and 2.0 bar on the cluster.
+/// The car's own warning isn't decoded.
 const kLowTirePressureKpa = 200.0;
 
 typedef _Tire = ({String name, double? kpa});
 
-bool _isLow(_Tire tire) => tire.kpa != null && tire.kpa! < kLowTirePressureKpa;
+bool _isLow(_Tire tire) => tire.kpa != null && tire.kpa! <= kLowTirePressureKpa;
 
 /// The four tires in reading order: front left, front right, rear left, rear
 /// right.

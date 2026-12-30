@@ -265,9 +265,37 @@ void main() {
         'rear right unknown',
       );
       expect(
-        describe(BasicState(frontLeftTirePressureKpa: 200)),
-        startsWith('front left 200 kPa, front right unknown'),
+        describe(BasicState(frontLeftTirePressureKpa: 205)),
+        startsWith('front left 205 kPa, front right unknown'),
       );
+    });
+
+    test('the low tire limit is the same in every unit', () {
+      final tires = _car.tileById('tires')! as CustomTileDefinition;
+      String frontLeft(double kpa, BasicState_TirePressureUnit unit) {
+        final s = _snapshot(
+          BasicState(frontLeftTirePressureKpa: kpa, tirePressureUnit: unit),
+        );
+        return tires
+            .describe((
+              snapshot: s,
+              units: _car.units(s),
+              span: tires.sizes.first,
+            ))
+            .split(',')
+            .first;
+      }
+
+      // The pressures as the firmware converts them from each unit.
+      const psi = BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_PSI;
+      const kpa = BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_KPA;
+      const bar = BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_BAR;
+      expect(frontLeft(29 * 6.894757, psi), 'front left 29 psi low');
+      expect(frontLeft(30 * 6.894757, psi), 'front left 30 psi');
+      expect(frontLeft(200, kpa), 'front left 200 kPa low');
+      expect(frontLeft(205, kpa), 'front left 205 kPa');
+      expect(frontLeft(200, bar), 'front left 2.0 bar low');
+      expect(frontLeft(210, bar), 'front left 2.1 bar');
     });
 
     test('windows close when any is open, vent otherwise', () {
