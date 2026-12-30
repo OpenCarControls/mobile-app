@@ -29,6 +29,11 @@ class BleCarTransport implements CarTransport {
   // sends run one after the other.
   Future<void> _writeQueue = Future<void>.value();
 
+  // Set once the link is gone. Nothing may be written from then on: the plugin
+  // answers a write without a link by connecting by itself, outside the
+  // `connectToDevice` stream, and the app never hears of that link.
+  bool _disposed = false;
+
   // Message sequence number, the same on every chunk of a message.
   int _nextSeq = 0;
 
@@ -109,10 +114,20 @@ class BleCarTransport implements CarTransport {
     final acknowledged = !message.systemCommand.hasFirmwareData();
     final write = _writeQueue.then((_) async {
       for (final chunk in chunks) {
-        if (acknowledged) {
-          await _writeChunk(chunk);
-        } else {
-          await _ble.writeCharacteristicWithoutResponse(_rxChar, value: chunk);
+        if (_disposed) throw const CarLinkLostException();
+        try {
+          if (acknowledged) {
+            await _writeChunk(chunk);
+          } else {
+            await _ble.writeCharacteristicWithoutResponse(
+              _rxChar,
+              value: chunk,
+            );
+          }
+        } on Exception {
+          // The write failed because the link went down.
+          if (_disposed) throw const CarLinkLostException();
+          rethrow;
         }
       }
     });
@@ -125,6 +140,7 @@ class BleCarTransport implements CarTransport {
     try {
       await _ble.writeCharacteristicWithResponse(_rxChar, value: chunk);
     } on Exception catch (e) {
+      if (_disposed) rethrow;
       dev.log(
         'Write failed: $e — retrying after short delay',
         name: 'BleTransport',
@@ -133,12 +149,16 @@ class BleCarTransport implements CarTransport {
       // succeeds. One retry after a brief pause is sufficient for the
       // firmware-initiated bonding window.
       await Future<void>.delayed(const Duration(milliseconds: 500));
+      // The write can also fail because the link is going down, which the app
+      // only hears about during the pause.
+      if (_disposed) rethrow;
       await _ble.writeCharacteristicWithResponse(_rxChar, value: chunk);
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _notifySubscription?.cancel();
     _reassembler.reset();
     _controller.close();

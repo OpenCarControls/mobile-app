@@ -243,11 +243,10 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
       _livenessTimer?.cancel();
       for (final completer in _pendingCommands.values) {
         if (!completer.isCompleted) {
-          completer.completeError(
-            const CarTransportException(
-              'The connection to the vehicle was lost.',
-            ),
-          );
+          // Nobody listens yet while the command is still being written; the
+          // write then fails with the same error.
+          completer.future.ignore();
+          completer.completeError(const CarLinkLostException());
         }
       }
       _pendingCommands.clear();
