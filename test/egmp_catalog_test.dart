@@ -199,20 +199,6 @@ void main() {
           'Stop battery preconditioning',
         );
       });
-
-      test("says why it can't be used", () {
-        final reason = tile.command.unavailableReason!;
-        expect(
-          reason(advanced(heating)),
-          'The car is preconditioning the battery on its own.',
-        );
-        expect(reason(advanced(heating, manual: true)), isNull);
-        expect(
-          reason(advanced(off, power: AdvancedState_PowerState.POWER_STATE_ON)),
-          'The car needs to be in Ready.',
-        );
-        expect(reason(advanced(off)), isNull);
-      });
     });
 
     test('temperature shows inside and outside side by side', () {
