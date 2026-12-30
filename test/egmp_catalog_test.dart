@@ -260,6 +260,75 @@ void main() {
       );
     });
 
+    test('12V battery warns when low', () {
+      String? show(double volts) => _value(
+        'auxiliary_battery',
+        _snapshot(BasicState(auxiliaryBatteryVoltage: volts)),
+      )?.toString();
+      expect(show(13.6), '13.6 V');
+      expect(show(11.8), '11.8 V');
+      expect(show(11.7), '11.7 V low');
+      expect(_value('auxiliary_battery', _snapshot(BasicState())), isNull);
+    });
+
+    test('tires are named, in the car unit, and marked when low', () {
+      final tires = _car.tileById('tires')! as CustomTileDefinition;
+      String describe(BasicState basic) {
+        final s = _snapshot(basic);
+        return tires.describe((
+          snapshot: s,
+          units: _car.units(s),
+          span: tires.sizes.first,
+        ));
+      }
+
+      expect(
+        describe(
+          BasicState(
+            frontLeftTirePressureKpa: 241.3,
+            frontRightTirePressureKpa: 186.2,
+            rearLeftTirePressureKpa: 234.4,
+            tirePressureUnit:
+                BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_PSI,
+          ),
+        ),
+        'front left 35 psi, front right 27 psi low, rear left 34 psi, '
+        'rear right unknown',
+      );
+      expect(
+        describe(BasicState(frontLeftTirePressureKpa: 205)),
+        startsWith('front left 205 kPa, front right unknown'),
+      );
+    });
+
+    test('the low tire limit is the same in every unit', () {
+      final tires = _car.tileById('tires')! as CustomTileDefinition;
+      String frontLeft(double kpa, BasicState_TirePressureUnit unit) {
+        final s = _snapshot(
+          BasicState(frontLeftTirePressureKpa: kpa, tirePressureUnit: unit),
+        );
+        return tires
+            .describe((
+              snapshot: s,
+              units: _car.units(s),
+              span: tires.sizes.first,
+            ))
+            .split(',')
+            .first;
+      }
+
+      // The pressures as the firmware converts them from each unit.
+      const psi = BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_PSI;
+      const kpa = BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_KPA;
+      const bar = BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_BAR;
+      expect(frontLeft(29 * 6.894757, psi), 'front left 29 psi low');
+      expect(frontLeft(30 * 6.894757, psi), 'front left 30 psi');
+      expect(frontLeft(200, kpa), 'front left 200 kPa low');
+      expect(frontLeft(205, kpa), 'front left 205 kPa');
+      expect(frontLeft(200, bar), 'front left 2.0 bar low');
+      expect(frontLeft(210, bar), 'front left 2.1 bar');
+    });
+
     test('windows close when any is open, vent otherwise', () {
       final windows = _command('windows');
       final closed = _snapshot(
