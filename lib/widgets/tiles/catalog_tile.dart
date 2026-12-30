@@ -4,7 +4,6 @@ import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/widgets/stale_values.dart';
 import 'package:open_car_app/widgets/tiles/catalog_command_tile.dart';
-import 'package:open_car_app/widgets/tiles/choice_tile.dart';
 import 'package:open_car_app/widgets/tiles/climate_tile.dart';
 import 'package:open_car_app/widgets/tiles/energy_tile.dart';
 import 'package:open_car_app/widgets/tiles/state_tile.dart';
@@ -51,7 +50,6 @@ class CatalogTile extends StatelessWidget {
       ),
       final EnergyTileDefinition tile => EnergyTile(tile: tile, data: data),
       final ClimateTileDefinition tile => ClimateTile(tile: tile, data: data),
-      final ChoiceTileDefinition tile => ChoiceTile(tile: tile, data: data),
       final ChartTileDefinition tile => _ChartTile(
         tile: tile,
         span: span,
@@ -81,7 +79,11 @@ List<TileGridItem> catalogGridItems(
       if (vehicle.tileById(entry.tileId) case final tile?
           when tiers.contains(tile.tier))
         () {
-          final span = tile.spanFor(entry.span, data.snapshot);
+          final span = tile.spanFor(
+            entry.span,
+            data.snapshot,
+            expanded: data.expanded.contains(tile.id),
+          );
           return TileGridItem(
             id: tile.id,
             span: span,

@@ -15,6 +15,7 @@ import 'package:open_car_app/providers/ble_connection_provider.dart';
 import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
 import 'package:open_car_app/providers/dashboard_layout_provider.dart';
+import 'package:open_car_app/providers/expanded_tiles_provider.dart';
 import 'package:open_car_app/providers/phone_access_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/theme_provider.dart';
@@ -120,6 +121,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       snapshot: snapshot,
       history: ref.watch(vehicleHistoryProvider),
       iconOnly: ref.watch(buttonStyleProvider) == DashboardButtonStyle.iconOnly,
+      // Editing shows the sizes the layout gives, so tiles close meanwhile.
+      expanded: editing
+          ? const {}
+          : {
+              for (final id in ref.watch(expandedTilesProvider))
+                if (!_expansionHidden(vehicle.tileById(id))) id,
+            },
     );
     final debugDrawer = kDebugMode ? vehicle.buildDebugDrawer() : null;
     // A tile whose command the car doesn't have is left out, and the tiles
@@ -302,12 +310,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final key = switch (tile) {
       CommandTileDefinition(:final command) => command.key,
       ClimateTileDefinition(:final climate) => climate.command,
-      ChoiceTileDefinition(:final choiceCommand) => choiceCommand,
       _ => null,
     };
-    return key != null &&
-        ref.watch(commandUiStateProvider(key)) == CommandUiState.hidden;
+    return key != null && _keyHidden(key);
   }
+
+  /// Whether what [tile] opens to show needs a command the car doesn't have.
+  /// The tile itself stays.
+  bool _expansionHidden(TileDefinition? tile) => switch (tile) {
+    EnergyTileDefinition(:final chargeLimits?) => _keyHidden(
+      chargeLimits.command,
+    ),
+    _ => false,
+  };
+
+  bool _keyHidden(CommandKey key) =>
+      ref.watch(commandUiStateProvider(key)) == CommandUiState.hidden;
 }
 
 /// One tier of the dashboard, narrow or wide.

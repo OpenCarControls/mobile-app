@@ -16,6 +16,7 @@ class TileContext {
     required this.snapshot,
     this.history = const {},
     this.iconOnly = false,
+    this.expanded = const {},
   });
 
   final VehicleDefinition vehicle;
@@ -26,6 +27,9 @@ class TileContext {
 
   /// Command tiles show only their icon.
   final bool iconOnly;
+
+  /// The ids of the tiles shown open. Only tiles that can open use it.
+  final Set<String> expanded;
 
   VehicleUnits get units => vehicle.units(snapshot);
 

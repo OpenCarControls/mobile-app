@@ -30,10 +30,10 @@ enum DashboardTier {
 enum TileKind {
   command([TileSpan(1, 1), TileSpan(2, 1)]),
   state([TileSpan(1, 1), TileSpan(2, 1), TileSpan(2, 2)]),
+  // It grows to 4×2 while open, when it has charge limits to set.
   energy([TileSpan(4, 1)]),
   // It grows to 4×3 while climate is on, by itself (see [spanFor]).
   climate([TileSpan(4, 1)]),
-  choice([TileSpan(4, 2)]),
   chart([TileSpan(2, 1), TileSpan(2, 2), TileSpan(4, 1), TileSpan(4, 2)]),
   custom([TileSpan(1, 1), TileSpan(2, 1), TileSpan(2, 2), TileSpan(4, 1)]),
   carView([TileSpan(2, 2), TileSpan(4, 2)]);
@@ -152,9 +152,13 @@ sealed class TileDefinition {
   /// The series the tile draws, which the history records.
   List<HistorySeries> get series => const [];
 
-  /// The span the tile takes at [span] for this state. Only the climate tile
-  /// changes it by itself.
-  TileSpan spanFor(TileSpan span, VehicleSnapshot snapshot) => span;
+  /// The span the tile takes at [span] for this state, and when the user has
+  /// it [expanded]. Only the climate tile changes it by itself.
+  TileSpan spanFor(
+    TileSpan span,
+    VehicleSnapshot snapshot, {
+    bool expanded = false,
+  }) => span;
 }
 
 /// A tile that sends a command when tapped and shows its state by fill and
@@ -225,6 +229,7 @@ final class StateTileDefinition extends TileDefinition {
 }
 
 /// The level, range and charging state of one of the vehicle's energy stores.
+/// With [chargeLimits], a tap opens it to set them.
 final class EnergyTileDefinition extends TileDefinition {
   const EnergyTileDefinition({
     required super.id,
@@ -232,13 +237,27 @@ final class EnergyTileDefinition extends TileDefinition {
     required super.tier,
     super.accessibleLabel,
     required this.energy,
+    this.chargeLimits,
   });
+
+  /// The span while open: the level, and a slider on each side of its bar.
+  static const expandedSpan = TileSpan(4, 2);
 
   @override
   TileKind get kind => TileKind.energy;
 
   /// One of the vehicle's [VehicleDefinition.energy] stores.
   final EnergyDescription energy;
+
+  /// The charge limits the tile sets; null when the vehicle has none to set.
+  final ChargeLimitsDescription? chargeLimits;
+
+  @override
+  TileSpan spanFor(
+    TileSpan span,
+    VehicleSnapshot snapshot, {
+    bool expanded = false,
+  }) => expanded && chargeLimits != null ? expandedSpan : span;
 }
 
 /// The climate bar, and while climate is on, the target and the extras.
@@ -262,65 +281,11 @@ final class ClimateTileDefinition extends TileDefinition {
   final ClimateDescription climate;
 
   @override
-  TileSpan spanFor(TileSpan span, VehicleSnapshot snapshot) =>
-      climate.isOn(snapshot) ?? false ? onSpan : span;
-}
-
-/// One setting of a [ChoiceTileDefinition], with the values it can take.
-@immutable
-class TileChoice {
-  const TileChoice({
-    required this.id,
-    required this.label,
-    required this.accessibleLabel,
-    required this.options,
-    required this.format,
-    required this.selected,
-    required this.build,
-  });
-
-  /// Unique in the tile.
-  final String id;
-
-  /// A very short title, beside the values ("AC").
-  final String label;
-
-  /// For screen readers and the connection activity ("AC charge limit").
-  final String accessibleLabel;
-
-  /// The values offered, in order.
-  final List<int> options;
-
-  /// A value as shown ("80%").
-  final String Function(int value) format;
-
-  /// The value the vehicle reports, or null when unknown.
-  final int? Function(VehicleSnapshot snapshot) selected;
-
-  /// The message that sets a value.
-  final GeneratedMessage Function(int value) build;
-}
-
-/// Settings with a few values each, all on show: a tap on one sets it. Every
-/// value sends the same [choiceCommand], so only the one pressed pulses.
-final class ChoiceTileDefinition extends TileDefinition {
-  const ChoiceTileDefinition({
-    required super.id,
-    required super.label,
-    required super.tier,
-    super.accessibleLabel,
-    required this.choiceCommand,
-    required this.choices,
-  });
-
-  @override
-  TileKind get kind => TileKind.choice;
-
-  /// The command the values send, for its availability.
-  final CommandKey choiceCommand;
-
-  /// The settings, one row each.
-  final List<TileChoice> choices;
+  TileSpan spanFor(
+    TileSpan span,
+    VehicleSnapshot snapshot, {
+    bool expanded = false,
+  }) => climate.isOn(snapshot) ?? false ? onSpan : span;
 }
 
 /// What a chart tile's builder gets.

@@ -130,9 +130,8 @@ Each kind declares the sizes it supports; bigger sizes show more.
 |---|---|---|
 | Command | 1×1, 2×1 | An icon and, by default, a one-word title. Its state is shown by fill and icon change (lock open or closed). At 2×1 it also shows a caption with the state. |
 | State | 1×1, 2×1, 2×2 | A value with a label. 2×1 adds a sparkline; 2×2 adds a large value, a note and a chart. |
-| Battery or Fuel | 4×1 | Level, range and charging state in one tile (see below). |
+| Battery or Fuel | 4×1, or 4×2 when open | Level, range and charging state in one tile (see below). When the car's charge limits can be set, a tap opens it to set them. |
 | Climate | 4×1, or 4×3 when on | The climate bar and, when on, the target and extras. |
-| Choice | 4×2 | Settings with a few values each, one row per setting: a button for each value, with the current one filled. A tap sets it, and only that button pulses. |
 | Car view | 2×2, 4×2 | The 3D hero as a tile. |
 
 Kinds are layouts. What a tile shows is up to the platform, so a command tile can carry a live value, a state tile can have a button and so on. The mockups contain only examples; the real tiles are designed per platform.
@@ -142,9 +141,17 @@ A tile may show different content by state while keeping its place and size. The
 
 | State | Battery tile |
 |---|---|
-| Not charging | The level in %, the range, and the level bar with a tick at the charge limit |
-| Charging | `Charging · 7.2 kW`, the time to the limit (`1 h 05 to 80%`), and the same bar and tick |
+| Not charging | The level in %, the range, and the level bar with a tick at the AC charge limit |
+| Charging | `Charging · 7.2 kW`, the time to the limit (`1 h 05 to 80%`), and the same bar with a tick at the limit that applies, AC or DC |
 | Exporting power (V2L) | Not mocked; it should show the outgoing power in the same place |
+
+### Charge limits
+A tap on the Battery tile opens it, and a tap on its top row closes it. This only lasts until the app restarts, and the tile is closed while the layout is edited. Open, it has two sliders on the level bar, on the bar's own 0 to 100 % scale: AC above and DC below, each a handle with its limit (`AC 80%`). Dots on the bar mark the limits the car accepts, and the handles snap to them.
+
+*   Dragging moves a handle by as much as the finger moves, from anywhere on its side of the bar. Letting go sends the limit. A tap does nothing, so a stray one can't change a limit.
+*   The handle stays where it was left and pulses until the car answers, which can take several seconds: the device answers once the car reports the new limit. If the car doesn't take it, the handle goes back, red for a moment, and a message says why.
+*   Greyed out like any command when it isn't available; a tap or a drag then says why. When the car can't set limits at all, the tile doesn't open.
+*   Closed, the tick is the AC limit, or the DC one while DC charging.
 
 ### Command tile states
 | State | Look |
@@ -239,7 +246,6 @@ The tiles themselves are designed one by one for each platform; the mockups only
 The old per-vehicle screens showed things the mockups do not place. The platform catalogs now offer them all as tiles, though not every one is in a default layout: odometer, per-door and per-window state, frunk and trunk state, and the advanced E-GMP values (gear, power state, pack voltage, the battery power chart). Gaps left by the move from the old per-vehicle screens, to look at later:
 
 *   The E-GMP Battery tile (`battery_preconditioning`, 1×1, Bluetooth only) shows the battery temperature large (the average of the coldest and warmest modules), with a heating coil and the preconditioning state under it (Disabled, Starting, Enabled), whether the car or the device started it. The coil turns orange (the `heat` token) while the heater is on. A tap starts or stops the device's manual preconditioning; while the car preconditions on its own the tile is greyed out and a tap says so. It replaces the pack temperature chart and the preconditioning state tile.
-*   The E-GMP Charge limits tile (`charge_limits`, a choice tile, both tiers) sets the AC and DC limits, 50 to 100 % in steps of 10 as in the car. The device answers once the car reports the new limit, so the button can pulse for several seconds.
 *   The E-GMP command tiles (doors, charge port, lights, windows) and the climate tile are left out of the catalog until the firmware implements their commands; a Temperature tile shows the cabin and outside temperatures side by side meanwhile. The definitions are kept, ready to add back.
 *   The E-GMP Windows tile closes the windows when any is open and vents them otherwise, where the old dashboard asked with a vent-or-close sheet. The windows are to be reworked.
 *   V2L shows as "Exporting power" in the status line and the Battery tile, which is not mocked (the old screen said "V2L Active").
