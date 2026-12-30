@@ -19,15 +19,6 @@ typedef _Precond = AdvancedState_PreconditioningState;
 bool _manual(VehicleSnapshot s) =>
     egmpAdvanced(s)?.isManualPreconditioningRequested ?? false;
 
-/// Whether the car preconditions on its own (navigating to a DC charger):
-/// the battery is preparing or heating and the session isn't ours.
-bool _carsOwn(VehicleSnapshot s) {
-  final a = egmpAdvanced(s);
-  if (a == null || a.isManualPreconditioningRequested) return false;
-  return a.preconditioningState == _Precond.PRECONDITIONING_STATE_PREPARING ||
-      a.preconditioningState == _Precond.PRECONDITIONING_STATE_HEATING;
-}
-
 /// Preconditioning as the tile shows it, whoever started it. "Starting" covers
 /// the time between our start and the car's first answer.
 TileState egmpPreconditioningState(VehicleSnapshot s) {
@@ -70,18 +61,6 @@ TileValue? egmpBatteryTemperature(VehicleSnapshot s, TemperatureUnit unit) {
   };
 }
 
-/// Why the command is greyed out, when the state tells.
-String? _unavailableReason(VehicleSnapshot s) {
-  if (_carsOwn(s)) return 'The car is preconditioning the battery on its own.';
-  final power = egmpAdvanced(s)?.powerState;
-  if (power != null &&
-      power != AdvancedState_PowerState.POWER_STATE_UNSPECIFIED &&
-      power != AdvancedState_PowerState.POWER_STATE_READY) {
-    return 'The car needs to be in Ready.';
-  }
-  return null;
-}
-
 /// The battery temperature, with preconditioning under it. A tap starts or
 /// stops the device's manual preconditioning; it is greyed out while the car
 /// preconditions on its own.
@@ -102,7 +81,6 @@ final egmpBatteryPreconditioningTile = CommandTileDefinition(
     activityName: (s) => _manual(s)
         ? 'Stop battery preconditioning'
         : 'Start battery preconditioning',
-    unavailableReason: _unavailableReason,
   ),
   state: egmpPreconditioningState,
   content: (context, c) => _BatteryPreconditioningFace(

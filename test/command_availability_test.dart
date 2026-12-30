@@ -327,6 +327,35 @@ void main() {
       );
     });
 
+    test("keeps a command's reason only with the state it came with", () async {
+      final transport = _FakeTransport(TransportType.ble);
+      final container = _container(transport);
+      String reason(int id) => container.read(
+        commandUnavailableReasonProvider((set: CommandSet.basic, id: id)),
+      );
+      transport.emit(
+        _update(
+          CommandAvailability(
+            basic: {1: _unavailable, 2: _unavailable}.entries,
+            basicUnavailableReasons: {
+              1: 'The car is driving.',
+              2: 'The doors are open.',
+            }.entries,
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      expect(reason(1), 'The car is driving.');
+
+      // Still unavailable, but no longer for a reason the device gives.
+      transport.emit(
+        _update(CommandAvailability(basic: {1: _unavailable}.entries)),
+      );
+      await pumpEventQueue();
+      expect(reason(1), 'Not available right now.');
+      expect(reason(2), 'The doors are open.', reason: 'not in the report');
+    });
+
     test('ignores updates that carry no availability', () async {
       final transport = _FakeTransport(TransportType.ble);
       final container = _container(transport);

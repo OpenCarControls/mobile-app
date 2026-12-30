@@ -38,7 +38,6 @@ class CatalogCommandTile extends ConsumerWidget {
     return CommandTile(
       id: tile.id,
       command: tile.command.key,
-      unavailableReason: tile.command.unavailableReason?.call(snapshot),
       send: () => ref.read(tileCommandSenderProvider)(
         tile.command.key,
         tile.command.build(snapshot),

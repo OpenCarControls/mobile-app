@@ -151,7 +151,7 @@ A tile may show different content by state while keeping its place and size. The
 | Idle | Frosted surface |
 | On / active | Accent-container fill |
 | Pending | Border in the accent colour and a pulsing fade until the `CommandResponse` arrives (or the 15 s timeout). The connection pill spins too. |
-| Unavailable | Greyed out and does nothing, while the device reports the command unavailable ([command availability](architecture.md)) or it can't be sent over this transport. A tap opens the [phone validation](ui-screens.md#phone-validation) when that is what's missing. Otherwise it gives the reason when the app knows it: control isn't approved, or it needs Bluetooth. Otherwise it says "Not available right now", since the device reports no reason. |
+| Unavailable | Greyed out and does nothing, while the device reports the command unavailable ([command availability](architecture.md)) or it can't be sent over this transport. A tap opens the [phone validation](ui-screens.md#phone-validation) when that is what's missing. Otherwise it gives the reason: control isn't approved, it needs Bluetooth, or the one the device reports ("The car isn't in Ready."). Without any it says "Not available right now". |
 | Error | The tile flashes red and shakes, and a snackbar gives the reason. Not mocked. With reduced motion it holds a red border briefly instead of shaking. |
 
 *Titled* (default) and *icon-only* buttons are both supported, per platform with a user override in settings. Icon-only buttons still need an accessible label that includes the state (for example "Doors, locked").
