@@ -141,13 +141,6 @@ TileState _chargePortState(VehicleSnapshot s) {
 /// so this leaves some room under it.
 const kLowAuxiliaryBatteryVolts = 11.8;
 
-final _auxiliaryBatterySeries = HistorySeries(
-  id: 'auxiliary_battery',
-  sample: (s) => egmpBasic(s).hasAuxiliaryBatteryVoltage()
-      ? egmpBasic(s).auxiliaryBatteryVoltage
-      : null,
-);
-
 TileValue? _auxiliaryBattery(VehicleSnapshot s) {
   if (!egmpBasic(s).hasAuxiliaryBatteryVoltage()) return null;
   // Rounded first, so the warning goes by the value shown (and not by the
@@ -333,9 +326,10 @@ final egmpTiles = <TileDefinition>[
   egmpTiresTile,
   StateTileDefinition(
     id: 'auxiliary_battery',
-    label: '12V battery',
+    label: '12V',
+    accessibleLabel: '12V battery',
     tier: TileTier.basic,
-    history: _auxiliaryBatterySeries,
+    sizes: const [TileSpan(1, 1)],
     value: (s, _) => _auxiliaryBattery(s),
   ),
 
@@ -409,11 +403,11 @@ final egmpTiles = <TileDefinition>[
 
 const egmpRemoteLayout = <TileLayoutEntry>[
   (tileId: 'temperature', span: TileSpan(2, 1)),
-  (tileId: 'odometer', span: TileSpan(2, 1)),
+  (tileId: 'odometer', span: TileSpan(1, 1)),
+  (tileId: 'auxiliary_battery', span: TileSpan(1, 1)),
+  (tileId: 'tires', span: TileSpan(2, 2)),
   (tileId: 'door_status', span: TileSpan(2, 1)),
   (tileId: 'window_status', span: TileSpan(2, 1)),
-  (tileId: 'tires', span: TileSpan(2, 1)),
-  (tileId: 'auxiliary_battery', span: TileSpan(2, 1)),
 ];
 
 const egmpBluetoothLayout = <TileLayoutEntry>[
@@ -422,10 +416,10 @@ const egmpBluetoothLayout = <TileLayoutEntry>[
   (tileId: 'battery_preconditioning', span: TileSpan(1, 1)),
   (tileId: 'pack_voltage', span: TileSpan(1, 1)),
   (tileId: 'battery_power', span: TileSpan(4, 2)),
+  (tileId: 'tires', span: TileSpan(2, 2)),
   (tileId: 'gear', span: TileSpan(1, 1)),
   (tileId: 'power_state', span: TileSpan(1, 1)),
   (tileId: 'speed', span: TileSpan(1, 1)),
   (tileId: 'odometer', span: TileSpan(1, 1)),
-  (tileId: 'tires', span: TileSpan(2, 1)),
-  (tileId: 'auxiliary_battery', span: TileSpan(2, 1)),
+  (tileId: 'auxiliary_battery', span: TileSpan(1, 1)),
 ];
