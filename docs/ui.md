@@ -129,7 +129,7 @@ Each kind declares the sizes it supports; bigger sizes show more.
 | Kind | Sizes (columns × rows) | What it shows |
 |---|---|---|
 | Command | 1×1, 2×1 | An icon and, by default, a one-word title. Its state is shown by fill and icon change (lock open or closed). At 2×1 it also shows a caption with the state. |
-| State | 1×1, 2×1, 2×2 | A value with a label. 2×1 adds a sparkline; 2×2 adds a large value, a note and a chart. |
+| State | 1×1, 2×1, 2×2 | A value with a label. 2×1 adds a sparkline; 2×2 adds a large value, a note and a chart. A value that needs attention (a low 12V battery) turns to the danger colour, with a warning icon next to the label. |
 | Battery or Fuel | 4×1 | Level, range and charging state in one tile (see below). |
 | Climate | 4×1, or 4×3 when on | The climate bar and, when on, the target and extras. |
 | Car view | 2×2, 4×2 | The 3D hero as a tile. |
@@ -210,7 +210,7 @@ The screenshot predates the single controls tile and the sheet.
     The approval and validation banners only show over Bluetooth, since both are BLE-only. While either shows, vehicle command tiles are greyed out.
 *   **Charging.** The charge-port tile is on, the Battery tile shows the charging state, and on the remote tier the hero shows the cable and the port glow and the status line shows the charging text.
 *   **Driving.** On the remote tier the hero shows the car on an advancing road, the speed is shown at the top right and the status line says Driving; charging text is hidden. On the Bluetooth tier a Speed tile shows the speed.
-*   **Units.** Distance, speed and temperature follow the car's units (km/miles, °C/°F). The climate target steps in the car's own steps (for example 1 °F). Keep the existing formatting helpers' behaviour.
+*   **Units.** Distance, speed, temperature and tire pressure follow the car's units (km/miles, °C/°F, psi/kPa/bar). The climate target steps in the car's own steps (for example 1 °F). Keep the existing formatting helpers' behaviour.
 *   **Pull to refresh.** Pulling anywhere on the dashboard retries the BLE connection, as before; "Reconnect Bluetooth" in the connection popover offers the same action.
 *   **Settings.** The settings button opens the settings screen, replacing the old overflow menu (see [Settings](ui-screens.md#settings)). Debug-only entries and the debug drawer (a long press on the vehicle name) stay behind `kDebugMode`.
 

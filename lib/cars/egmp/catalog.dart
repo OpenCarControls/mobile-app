@@ -6,6 +6,7 @@ import 'package:open_car_app/cars/egmp/tiles/battery.dart';
 import 'package:open_car_app/cars/egmp/tiles/battery_preconditioning.dart';
 import 'package:open_car_app/cars/egmp/tiles/power_chart.dart';
 import 'package:open_car_app/cars/egmp/tiles/temperature.dart';
+import 'package:open_car_app/cars/egmp/tiles/tires.dart';
 import 'package:open_car_app/cars/egmp/units.dart';
 import 'package:open_car_app/formatting/units.dart';
 import 'package:open_car_app/generated/opencar/cars/egmp/v1/egmp.pb.dart';
@@ -131,6 +132,25 @@ TileState _chargePortState(VehicleSnapshot s) {
   };
   if (caption == null) return kUnknownTileState;
   return TileState(on: caption != 'Closed', caption: caption);
+}
+
+// ── 12V battery ─────────────────────────────────────────────────────────────
+
+/// Below this the 12V battery is marked low. A healthy one reads about 12.1 V
+/// just after the car switches off (the car reads about 0.3 V under a meter),
+/// so this leaves some room under it.
+const kLowAuxiliaryBatteryVolts = 11.8;
+
+TileValue? _auxiliaryBattery(VehicleSnapshot s) {
+  if (!egmpBasic(s).hasAuxiliaryBatteryVoltage()) return null;
+  // Rounded first, so the warning goes by the value shown (and not by the
+  // float's error).
+  final volts = egmpBasic(s).auxiliaryBatteryVoltage.toStringAsFixed(1);
+  return TileValue(
+    volts,
+    unit: 'V',
+    warning: double.parse(volts) < kLowAuxiliaryBatteryVolts ? 'low' : null,
+  );
 }
 
 // ── Advanced values ─────────────────────────────────────────────────────────
@@ -302,6 +322,17 @@ final egmpTiles = <TileDefinition>[
         : null,
   ),
 
+  // Upkeep.
+  egmpTiresTile,
+  StateTileDefinition(
+    id: 'auxiliary_battery',
+    label: '12V',
+    accessibleLabel: '12V battery',
+    tier: TileTier.basic,
+    sizes: const [TileSpan(1, 1)],
+    value: (s, _) => _auxiliaryBattery(s),
+  ),
+
   // Driving.
   StateTileDefinition(
     id: 'odometer',
@@ -372,7 +403,9 @@ final egmpTiles = <TileDefinition>[
 
 const egmpRemoteLayout = <TileLayoutEntry>[
   (tileId: 'temperature', span: TileSpan(2, 1)),
-  (tileId: 'odometer', span: TileSpan(2, 1)),
+  (tileId: 'odometer', span: TileSpan(1, 1)),
+  (tileId: 'auxiliary_battery', span: TileSpan(1, 1)),
+  (tileId: 'tires', span: TileSpan(2, 2)),
   (tileId: 'door_status', span: TileSpan(2, 1)),
   (tileId: 'window_status', span: TileSpan(2, 1)),
 ];
@@ -383,8 +416,10 @@ const egmpBluetoothLayout = <TileLayoutEntry>[
   (tileId: 'battery_preconditioning', span: TileSpan(1, 1)),
   (tileId: 'pack_voltage', span: TileSpan(1, 1)),
   (tileId: 'battery_power', span: TileSpan(4, 2)),
+  (tileId: 'tires', span: TileSpan(2, 2)),
   (tileId: 'gear', span: TileSpan(1, 1)),
   (tileId: 'power_state', span: TileSpan(1, 1)),
   (tileId: 'speed', span: TileSpan(1, 1)),
   (tileId: 'odometer', span: TileSpan(1, 1)),
+  (tileId: 'auxiliary_battery', span: TileSpan(1, 1)),
 ];

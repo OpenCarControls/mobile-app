@@ -12,6 +12,12 @@ extension EgmpUnits on BasicState {
       temperatureUnit == BasicState_TemperatureUnit.TEMPERATURE_UNIT_FAHRENHEIT
       ? TemperatureUnit.fahrenheit
       : TemperatureUnit.celsius;
+
+  PressureUnit get displayPressureUnit => switch (tirePressureUnit) {
+    BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_PSI => PressureUnit.psi,
+    BasicState_TirePressureUnit.TIRE_PRESSURE_UNIT_BAR => PressureUnit.bar,
+    _ => PressureUnit.kilopascals,
+  };
 }
 
 /// The climate target as the car shows it. In Fahrenheit the car steps 1 °F per
