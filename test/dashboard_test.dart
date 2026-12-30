@@ -35,6 +35,9 @@ class _FakeTransport implements CarTransport {
   final _controller = StreamController<DeviceToApp>.broadcast();
   final sent = <AppToDevice>[];
 
+  /// Holds a send until the test completes it.
+  Completer<void>? sendGate;
+
   void emit(DeviceToApp msg) => _controller.add(msg);
 
   @override
@@ -44,7 +47,10 @@ class _FakeTransport implements CarTransport {
   Stream<DeviceToApp> get messages => _controller.stream;
 
   @override
-  Future<void> send(AppToDevice message) async => sent.add(message);
+  Future<void> send(AppToDevice message) async {
+    sent.add(message);
+    await sendGate?.future;
+  }
 
   @override
   void dispose() => _controller.close();
@@ -214,6 +220,56 @@ void main() {
 
     await harness.switchTo(TransportType.ble);
     expect(find.byKey(_heroBox), findsNothing);
+    await harness.dispose();
+  });
+
+  testWidgets('a command lost with the link says so, though its tile is gone', (
+    tester,
+  ) async {
+    final harness = _Harness(tester);
+    await harness.pump();
+    final ble = harness.transport;
+    ble.emit(
+      DeviceToApp(
+        platformId: virtual_car.kPlatformId,
+        stateUpdate: StateUpdate(
+          systemState: SystemState(
+            commandAvailability: CommandAvailability(
+              basic: {
+                kDoorLockCommand.id: CommandAvailabilityState
+                    .COMMAND_AVAILABILITY_STATE_AVAILABLE,
+              }.entries,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final gate = ble.sendGate = Completer<void>();
+    final doors = find.bySemanticsLabel(RegExp('^Doors, '));
+    final tapped = tester.element(doors);
+    await tester.tap(doors);
+    await tester.pump();
+    expect(ble.sent, hasLength(1));
+
+    // The write only fails once the remote layout has replaced the tile.
+    // It can't settle meanwhile: the command's tile stays animated.
+    harness._type.set(TransportType.mqtt);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(tapped.mounted, isFalse);
+    gate.completeError(const CarLinkLostException());
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.text(
+        'The connection to the vehicle was lost. '
+        'The command may not have been sent.',
+      ),
+      findsOneWidget,
+    );
     await harness.dispose();
   });
 

@@ -27,6 +27,7 @@ Future<bool> sendVehicleCommand(
   final log = ref.read(connectionActivityLogsProvider.notifier);
   final remote = ref.read(transportTypeProvider) == TransportType.mqtt;
   final needsApproval = commandNeedsApproval(ref);
+  final messenger = ScaffoldMessenger.of(context);
   try {
     await send();
     log.recordCommand(activityName, CommandOutcome.done, sentRemotely: remote);
@@ -44,6 +45,12 @@ Future<bool> sendVehicleCommand(
         ref,
         vehicleCommandErrorText(e),
         offerValidation: e is CommandRejectedException && e.needsValidation,
+      );
+    } else if (messenger.mounted) {
+      // Losing the link can replace the layout the control was in. The reason
+      // still shows, without the actions that open something from there.
+      messenger.showSnackBar(
+        SnackBar(content: Text(vehicleCommandErrorText(e))),
       );
     }
     return false;
