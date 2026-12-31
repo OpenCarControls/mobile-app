@@ -81,7 +81,7 @@ Tapping the connection pill on the dashboard opens a small popover anchored to i
 *   **Local to this phone:** the log records only what this phone saw and did. It is not synced with the vehicle or other phones, so a command from another phone or something done in the car doesn't appear.
 *   **Retention:** the last 200 entries per vehicle. They survive an app restart and are deleted when the vehicle is unpaired.
 *   **Share log:** plain text with the listed lines and their dates and times, the app version and the vehicle's platform name. It leaves out the custom vehicle name, device id, broker address, credentials and raw error text.
-*   Commands whose result is unknown after a transport change can be added as another result once [Resend or report pending commands when the transport changes](https://github.com/OpenCarControls/mobile-app/issues/23) is done.
+*   **Result unknown** is a command whose link was lost before the answer and that couldn't be sent again on the next one: it may have run ([architecture](architecture.md)).
 
 ![Connection activity](ui/images/connection-activity.png)
 

@@ -262,11 +262,15 @@ void main() {
     expect(tapped.mounted, isFalse);
     gate.completeError(const CarLinkLostException());
     await tester.pump();
+    // Locking may be sent again on the new link, but nothing is heard there.
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pump(const Duration(seconds: 15));
     await tester.pump();
+    expect(harness.transport.sent, isEmpty);
     expect(
       find.text(
         'The connection to the vehicle was lost. '
-        'The command may not have been sent.',
+        'The command may or may not have gone through.',
       ),
       findsOneWidget,
     );

@@ -17,13 +17,16 @@ It does not need to run on every build, only when its inputs change. Unlike Rust
 |---|---|---|
 | `contracts/**/*.proto` | `lib/generated/**/*.pb.dart` | `ProtoBuilder` |
 | `contracts/opencar/cars/*/v1/meta.toml` + `transport.toml` | `lib/cars/<vehicle>/constants.g.dart` | `ConstantsBuilder` |
+| `contracts/opencar/core/v1/transport.toml` (`[commands]`) | `lib/transport/command_constants.g.dart` | `CommandConstantsBuilder` |
 | `contracts/opencar/core/v1/transport.toml` (`[secure_channel]`) | `lib/secure/secure_channel_constants.g.dart` | `SecureChannelConstantsBuilder` |
 | `contracts/opencar/core/v1/transport.toml` (`[firmware_update]`) | `lib/firmware/firmware_update_constants.g.dart` | `FirmwareUpdateConstantsBuilder` |
 | `contracts/opencar/core/v1/transport.toml` (`[lan]`) | `lib/transport/lan_constants.g.dart` | `LanConstantsBuilder` |
 | `contracts/opencar/core/v1/transport.toml` (`[mqtt]`, `[mqtt.broker_settings]`, `[sealed_state]`) | `lib/transport/mqtt_relay_constants.g.dart` | `MqttRelayConstantsBuilder` |
 | `config.toml.example` (+ optional `config.toml`) | `lib/config/debug_server_config.g.dart` | `DebugServerConfigBuilder` |
 
-**`constants.g.dart`** exposes: `kPlatformId` (CRC32), `kPlatformName`, `kCanBusCount`, BLE UUIDs, `kBlePairingWindowSeconds`, `kBleScanTimeoutSeconds`, and the BLE size and chunking constants (`kBleAttMtu`, `kBleMaxChunkBytes`, `kBleMaxMessageBytes`, `kBleChunk*`, `kBleCrcBytes`, `kBleMaxChunks`, `kBleMinAttMtu`, `kBleReassemblyTimeoutMs`). Never copy-paste TOML values — always import from the generated file.
+**`constants.g.dart`** exposes: `kPlatformId` (CRC32), `kPlatformName`, `kCanBusCount`, BLE UUIDs, `kBlePairingWindowSeconds`, `kBleScanTimeoutSeconds`, and the BLE size and chunking constants (`kBleAttMtu`, `kBleMaxChunkBytes`, `kBleMaxMessageBytes`, `kBleChunk*`, `kBleCrcBytes`, `kBleMaxChunks`, `kBleMinAttMtu`, `kBleReassemblyTimeoutMs`), and how each command is delivered (`kBasicCommandDelivery`, `kAdvancedCommandDelivery`). Never copy-paste TOML values — always import from the generated file.
+
+**`command_constants.g.dart`** exposes how long a command waits for its answer on each transport (`kCommandResponseTimeout*Ms`).
 
 **`secure_channel_constants.g.dart`** exposes the [secure channel](architecture.md#secure-channel-keys) constants, which don't depend on the vehicle: `kSecureChannelProtocol`, `kSecureChannelPrologueLabel`, the frame types (`kSecureFrameType*`) and the sizes, limits and timeouts (`kSecureChannel*`).
 
