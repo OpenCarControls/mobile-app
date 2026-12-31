@@ -36,8 +36,10 @@ Future<bool> sendVehicleCommand(
     log.recordCommand(
       activityName,
       commandOutcomeOf(e, needsApproval: needsApproval),
-      // A transport error means it never left the phone.
-      sentRemotely: remote && e is! CarTransportException,
+      // A transport error means it never left the phone, unless the link was
+      // lost with the command on its way.
+      sentRemotely:
+          remote && (e is! CarTransportException || e is CarLinkLostException),
     );
     if (context.mounted) {
       showVehicleCommandMessage(
@@ -77,6 +79,7 @@ CommandOutcome commandOutcomeOf(Object error, {required bool needsApproval}) =>
             ? CommandOutcome.needsApproval
             : CommandOutcome.vehicleUnavailable,
       TimeoutException() => CommandOutcome.noAnswer,
+      CarLinkLostException() => CommandOutcome.unknown,
       CarTransportException() => CommandOutcome.vehicleUnavailable,
       _ => CommandOutcome.failed,
     };
@@ -117,7 +120,7 @@ String vehicleCommandErrorText(Object error) {
       'This phone needs validating in the car before it can send commands.',
     TimeoutException() => 'The vehicle did not answer the command.',
     CarLinkLostException(:final message) =>
-      '$message The command may not have been sent.',
+      '$message The command may or may not have gone through.',
     CarTransportException(:final message) => message,
     // The device's CommandResponse.error_message.
     _ => '$error',

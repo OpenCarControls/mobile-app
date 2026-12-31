@@ -355,7 +355,7 @@ void main() {
     expect(
       vehicleCommandErrorText(error!),
       'The connection to the vehicle was lost. '
-      'The command may not have been sent.',
+      'The command may or may not have gone through.',
     );
 
     await tester.pump(const Duration(seconds: 30));

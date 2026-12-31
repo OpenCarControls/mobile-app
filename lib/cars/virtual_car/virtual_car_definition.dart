@@ -7,10 +7,12 @@ import 'package:open_car_app/cars/virtual_car/skin.dart';
 import 'package:open_car_app/cars/virtual_car/samples.dart';
 import 'package:open_car_app/cars/virtual_car/stub_transport.dart';
 import 'package:open_car_app/generated/opencar/cars/virtual_car/v1/virtual_car.pb.dart';
+import 'package:open_car_app/models/command_delivery.dart';
 import 'package:open_car_app/models/tile_catalog.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/models/vehicle_description.dart';
 import 'package:open_car_app/models/vehicle_notifications.dart';
+import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/theme/vehicle_skin.dart';
 import 'package:open_car_app/transport/car_transport.dart';
@@ -55,6 +57,21 @@ class VirtualCarDefinition implements VehicleDefinition {
   @override
   GeneratedMessage decodeAdvancedState(List<int> bytes) =>
       AdvancedState.fromBuffer(bytes);
+
+  @override
+  CommandDelivery commandDelivery(CommandSet set, List<int> bytes) =>
+      switch (set) {
+        CommandSet.basic => commandDeliveryOf(
+          bytes,
+          BasicCommand.fromBuffer,
+          kBasicCommandDelivery,
+        ),
+        CommandSet.advanced => commandDeliveryOf(
+          bytes,
+          AdvancedCommand.fromBuffer,
+          kAdvancedCommandDelivery,
+        ),
+      };
 
   @override
   Widget? buildDebugDrawer() => null;

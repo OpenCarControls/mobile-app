@@ -18,6 +18,9 @@ enum ConnectionChange {
 enum CommandOutcome {
   done('Done'),
   noAnswer('No answer from the vehicle'),
+
+  /// The link was lost before the answer: the command may have run or not.
+  unknown('Result unknown'),
   vehicleUnavailable('Vehicle unavailable'),
   needsApproval('Needs approval'),
   notValidated('Phone not validated'),

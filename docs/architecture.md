@@ -82,6 +82,7 @@ If a paired device later reports a different non-zero `platform_id`, `vehicleSta
 | `availableFirmwareProvider` | The newest release for the current vehicle when it is newer than what the device runs |
 | `devicePlatformSyncProvider` | Follows a device that was moved to another car. The app listens to it from the start |
 | `developerOptionsProvider` | Whether older firmware versions are offered, saved in `SharedPreferences` |
+| `pendingCommandsProvider` | The commands waiting for the vehicle's answer, kept across link changes |
 | `vehicleHistoryProvider` | Recent values of the series the paired vehicle's tiles draw (charts, sparklines), sampled from live state only, in memory |
 | `commandUiStateProvider` | `enabled`, `disabled` (greyed out) or `hidden` for one command, from the availability and the remembered unsupported commands |
 | `unsupportedCommandsProvider` | The commands each vehicle reported `UNSUPPORTED`, saved in `SharedPreferences` |
@@ -90,7 +91,12 @@ If a paired device later reports a different non-zero `platform_id`, `vehicleSta
 
 `VehicleSnapshot` fields (`basicState`, `advancedState`) are typed as `GeneratedMessage`; the vehicle's catalog accessors cast them. They are decoded once per message and merged via `mergeFromMessage`.
 
-Commands complete when a `CommandResponse` with the same `message_id` arrives (15 s timeout). Command IDs start at a random value below 2^32 on each launch; relay heartbeats use IDs from 2^32 up so a response can never match a heartbeat. `CarTransport.send` throws `CarTransportException` when it can't send (e.g. the relay offline, or a system command on a remote link), so the UI shows the error at once instead of waiting for the timeout.
+Commands complete when a `CommandResponse` with the same `message_id` arrives, or fail after `commandResponseTimeout` (from the contracts, by transport: 15 s, 20 s over the relay). Command IDs start at a random value below 2^32 on each launch; relay heartbeats use IDs from 2^32 up so a response can never match a heartbeat. `CarTransport.send` throws `CarTransportException` when it can't send (e.g. the relay offline, or a system command on a remote link), so the UI shows the error at once instead of waiting for the timeout.
+
+**When the link changes with a command in flight**, `pendingCommandsProvider` decides from the command's delivery kind (`VehicleDefinition.commandDelivery`, declared in the contracts' `meta.toml`; see the contracts' `docs/commands.md`). It outlives the link, unlike `vehicleStateProvider`'s subscription.
+*   **A target value** (lock, charge limit) is sent again with the same `message_id`, once the vehicle was heard from on the new link: a basic command on any link, an advanced one only over Bluetooth. With no link yet it waits for one. The device drops it, unanswered, if it already got the first.
+*   **Everything else**, system commands included, fails at once with `CarLinkLostException`. So does a target value the new link doesn't carry, one for a vehicle that is no longer the current one, and one still without an answer when the timeout of its first send runs out, which a resend doesn't extend.
+*   `CarLinkLostException` means the result is unknown: the SnackBar says the command may or may not have gone through, the connection activity "Result unknown", and the state, which the device sends on every new link, shows what happened.
 
 `debugOverrideBasicState()` (debug builds only) replaces the basic state locally; the E-GMP debug drawer uses it to exercise the UI and 3D animations.
 

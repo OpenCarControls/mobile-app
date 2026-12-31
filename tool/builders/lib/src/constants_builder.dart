@@ -123,6 +123,10 @@ class ConstantsBuilder implements Builder {
     final bleMinAttMtu = fragmentation('min_att_mtu');
     final bleReassemblyTimeoutMs = fragmentation('reassembly_timeout_ms');
 
+    final delivery = _map(meta['command_delivery'], 'command_delivery');
+    final basicDelivery = _delivery(delivery, 'basic');
+    final advancedDelivery = _delivery(delivery, 'advanced');
+
     final outputId = AssetId(
       input.package,
       'lib/cars/$vehicle/constants.g.dart',
@@ -131,6 +135,10 @@ class ConstantsBuilder implements Builder {
     final buffer = StringBuffer()
       ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND.')
       ..writeln('// Source: ${input.path} + ${transportId.path}')
+      ..writeln()
+      ..writeln(
+        "import 'package:${input.package}/models/command_delivery.dart';",
+      )
       ..writeln()
       ..writeln('const String kPlatformName = ${jsonEncode(platformName)};')
       ..writeln(
@@ -187,10 +195,37 @@ class ConstantsBuilder implements Builder {
       ..writeln('const int kBleCrcBytes = $bleCrcBytes;')
       ..writeln('const int kBleMaxChunks = $bleMaxChunks;')
       ..writeln('const int kBleMinAttMtu = $bleMinAttMtu;')
-      ..writeln('const int kBleReassemblyTimeoutMs = $bleReassemblyTimeoutMs;');
+      ..writeln('const int kBleReassemblyTimeoutMs = $bleReassemblyTimeoutMs;')
+      ..writeln()
+      ..writeln(
+        '/// How each basic command is delivered, by its proto field name.',
+      )
+      ..writeln(
+        'const Map<String, CommandDelivery> kBasicCommandDelivery = {$basicDelivery};',
+      )
+      ..writeln(
+        '/// How each advanced command is delivered, by its proto field name.',
+      )
+      ..writeln(
+        'const Map<String, CommandDelivery> kAdvancedCommandDelivery = {$advancedDelivery};',
+      );
 
     await buildStep.writeAsString(outputId, buffer.toString());
   }
+
+  /// The entries of a `CommandDelivery` map literal.
+  String _delivery(Map<String, Object?> delivery, String set) => [
+    for (final MapEntry(:key, :value) in _map(
+      delivery[set],
+      'command_delivery.$set',
+    ).entries)
+      '${jsonEncode(key)}: CommandDelivery.${switch (value) {
+        'send_and_forget' => 'sendAndForget',
+        'set_target' => 'setTarget',
+        'wait_for_ack' => 'waitForAck',
+        _ => throw StateError('Unknown delivery kind for [command_delivery.$set.$key]: $value'),
+      }}',
+  ].join(', ');
 
   Map<String, Object?> _map(Object? value, String field) {
     if (value is Map<String, Object?>) {

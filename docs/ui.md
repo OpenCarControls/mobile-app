@@ -158,7 +158,7 @@ A tap on the Battery tile opens it, and a tap on its top row closes it. This onl
 |---|---|
 | Idle | Frosted surface |
 | On / active | Accent-container fill |
-| Pending | Border in the accent colour and a pulsing fade until the `CommandResponse` arrives (or the 15 s timeout). The connection pill spins too. |
+| Pending | Border in the accent colour and a pulsing fade until the `CommandResponse` arrives (or the timeout, 15 to 20 s). The connection pill spins too. |
 | Unavailable | Greyed out and does nothing, while the device reports the command unavailable ([command availability](architecture.md)) or it can't be sent over this transport. A tap opens the [phone validation](ui-screens.md#phone-validation) when that is what's missing. Otherwise it gives the reason: control isn't approved, it needs Bluetooth, or the one the device reports ("The car isn't in Ready."). Without any it says "Not available right now". |
 | Error | The tile flashes red and shakes, and a snackbar gives the reason. Not mocked. With reduced motion it holds a red border briefly instead of shaking. |
 

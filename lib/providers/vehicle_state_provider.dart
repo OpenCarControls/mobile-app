@@ -12,13 +12,17 @@ import 'package:open_car_app/generated/opencar/core/v1/core.pb.dart';
 import 'package:open_car_app/generated/opencar/core/v1/system.pb.dart';
 import 'package:open_car_app/providers/ble_source_device_id_provider.dart';
 import 'package:open_car_app/providers/car_transport_provider.dart';
+import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/paired_vehicle_provider.dart';
+import 'package:open_car_app/providers/pending_commands_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_summary_provider.dart';
 import 'package:open_car_app/config/vehicle_state_cache_config.dart';
+import 'package:open_car_app/models/command_delivery.dart';
 import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/models/vehicle_summary.dart';
 import 'package:open_car_app/transport/car_transport.dart';
+import 'package:open_car_app/transport/command_constants.g.dart';
 import 'package:open_car_app/transport/mqtt_relay_constants.g.dart';
 
 class VehicleSnapshot {
@@ -200,6 +204,19 @@ Duration stateLivenessTimeout(TransportType transport) =>
     ? const Duration(milliseconds: kMqttRelayReceiveTimeoutMs)
     : kStateLivenessTimeout;
 
+/// How long a command waits for its answer once sent over [transport], from the
+/// contracts (`docs/commands.md`).
+Duration commandResponseTimeout(TransportType transport) => Duration(
+  milliseconds: switch (transport) {
+    TransportType.mqtt => kCommandResponseTimeoutMqttMs,
+    TransportType.lan => kCommandResponseTimeoutLanMs,
+    TransportType.ble ||
+    TransportType.stub ||
+    TransportType.http ||
+    TransportType.none => kCommandResponseTimeoutBleMs,
+  },
+);
+
 class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
   StreamSubscription<DeviceToApp>? _subscription;
   Timer? _livenessTimer;
@@ -207,7 +224,6 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
   // to a previous session's command must not complete a new one). Stays well
   // below 2^32, which is where MQTT heartbeat IDs start.
   int _nextMessageId = Random().nextInt(1 << 31);
-  final _pendingCommands = <Int64, Completer<CommandResponse>>{};
   // Cached across rebuilds so teardown races (vehicle → null before
   // this notifier is disposed) don't crash build().
   VehicleDefinition? _vehicle;
@@ -237,19 +253,13 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
     final vehicleKey = _vehicleKey = latestKey ?? vehicle.platformName;
     final transport = ref.watch(carTransportProvider);
 
+    final pendingCommands = ref.read(pendingCommandsProvider)
+      ..linkChanged(transport.transportType, vehicleKey: vehicleKey);
     _subscription = transport.messages.listen(_onMessage);
     ref.onDispose(() {
       _subscription?.cancel();
       _livenessTimer?.cancel();
-      for (final completer in _pendingCommands.values) {
-        if (!completer.isCompleted) {
-          // Nobody listens yet while the command is still being written; the
-          // write then fails with the same error.
-          completer.future.ignore();
-          completer.completeError(const CarLinkLostException());
-        }
-      }
-      _pendingCommands.clear();
+      pendingCommands.linkLost();
     });
 
     // On cold start (no in-memory cache yet) kick off an async restore
@@ -276,15 +286,9 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
 
   void _onMessage(DeviceToApp msg) {
     if (msg.hasCommandResponse()) {
-      final response = msg.commandResponse;
-      final completer = _pendingCommands.remove(response.messageId);
-      if (completer != null && !completer.isCompleted) {
-        if (!response.success) {
-          completer.completeError(CommandRejectedException(response));
-        } else {
-          completer.complete(response);
-        }
-      }
+      ref
+          .read(pendingCommandsProvider)
+          .complete(msg.commandResponse, CommandRejectedException.new);
     }
 
     final vehicle = _vehicle!;
@@ -299,6 +303,8 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
       }
       return;
     }
+
+    _resendPendingCommands();
 
     if (!msg.hasStateUpdate()) return;
 
@@ -515,61 +521,19 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
   /// Send a serialised basic command for the active vehicle.
   /// The caller (vehicle-specific screen) is responsible for serialising the
   /// vehicle's own proto command type: `myCommand.writeToBuffer()`.
-  Future<CommandResponse> sendBasicCommand(List<int> commandBytes) async {
-    final messageId = Int64(_nextMessageId++);
-    final completer = Completer<CommandResponse>();
-    _pendingCommands[messageId] = completer;
-
-    try {
-      await _send(
-        AppToDevice(
-          messageId: messageId,
-          platformId: vehicle.platformId,
-          basicCommandBytes: commandBytes,
-        ),
+  Future<CommandResponse> sendBasicCommand(List<int> commandBytes) =>
+      _sendCommand(
+        AppToDevice(basicCommandBytes: commandBytes),
+        delivery: vehicle.commandDelivery(CommandSet.basic, commandBytes),
       );
-    } catch (e) {
-      _pendingCommands.remove(messageId);
-      rethrow;
-    }
-
-    return completer.future.timeout(
-      const Duration(seconds: 15),
-      onTimeout: () {
-        _pendingCommands.remove(messageId);
-        throw TimeoutException('Command timed out');
-      },
-    );
-  }
 
   /// Send a serialised advanced command for the active vehicle.
   /// Only meaningful over BLE; the BLE transport sends all envelope types.
-  Future<CommandResponse> sendAdvancedCommand(List<int> commandBytes) async {
-    final messageId = Int64(_nextMessageId++);
-    final completer = Completer<CommandResponse>();
-    _pendingCommands[messageId] = completer;
-
-    try {
-      await _send(
-        AppToDevice(
-          messageId: messageId,
-          platformId: vehicle.platformId,
-          advancedCommandBytes: commandBytes,
-        ),
+  Future<CommandResponse> sendAdvancedCommand(List<int> commandBytes) =>
+      _sendCommand(
+        AppToDevice(advancedCommandBytes: commandBytes),
+        delivery: vehicle.commandDelivery(CommandSet.advanced, commandBytes),
       );
-    } catch (e) {
-      _pendingCommands.remove(messageId);
-      rethrow;
-    }
-
-    return completer.future.timeout(
-      const Duration(seconds: 15),
-      onTimeout: () {
-        _pendingCommands.remove(messageId);
-        throw TimeoutException('Command timed out');
-      },
-    );
-  }
 
   /// Send a system command (e.g. the CAN read-write approval). BLE only: the
   /// firmware drops system commands from MQTT and the LAN, so this throws
@@ -577,7 +541,7 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
   /// exception is the state key request, which the remote links carry too.
   Future<CommandResponse> sendSystemCommand(
     SystemCommand command, {
-    Duration timeout = const Duration(seconds: 15),
+    Duration? timeout,
   }) async {
     if (!ref.read(transportTypeProvider).carriesSystemCommands &&
         !command.hasGetStateKey()) {
@@ -585,30 +549,57 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
         'This needs a Bluetooth connection to the vehicle.',
       );
     }
-    final messageId = Int64(_nextMessageId++);
-    final completer = Completer<CommandResponse>();
-    _pendingCommands[messageId] = completer;
-
-    try {
-      await _send(
-        AppToDevice(
-          messageId: messageId,
-          platformId: vehicle.platformId,
-          systemCommand: command,
-        ),
-      );
-    } catch (e) {
-      _pendingCommands.remove(messageId);
-      rethrow;
-    }
-
-    return completer.future.timeout(
-      timeout,
-      onTimeout: () {
-        _pendingCommands.remove(messageId);
-        throw TimeoutException('Command timed out');
-      },
+    return _sendCommand(
+      AppToDevice(systemCommand: command),
+      delivery: CommandDelivery.waitForAck,
+      timeout: timeout,
     );
+  }
+
+  /// Sends the command in [envelope] and waits for its answer, for [timeout]
+  /// or as long as the contracts say for the link. Throws a
+  /// [CarLinkLostException] when the link went down before the answer and the
+  /// command couldn't be sent again ([PendingCommands]).
+  Future<CommandResponse> _sendCommand(
+    AppToDevice envelope, {
+    required CommandDelivery delivery,
+    Duration? timeout,
+  }) async {
+    envelope
+      ..messageId = Int64(_nextMessageId++)
+      ..platformId = vehicle.platformId;
+    final command = ref
+        .read(pendingCommandsProvider)
+        .add(
+          envelope,
+          vehicleKey: _vehicleKey!,
+          delivery: delivery,
+          timeout:
+              timeout ??
+              commandResponseTimeout(ref.read(transportTypeProvider)),
+        );
+    try {
+      await _send(envelope);
+    } catch (e) {
+      if (!command.survivesWriteError(e)) {
+        command.fail(e);
+        rethrow;
+      }
+    }
+    command.startTimeout();
+    return command.answer;
+  }
+
+  /// Sends the commands left without an answer by the previous link again, now
+  /// that the vehicle was heard from on this one.
+  void _resendPendingCommands() {
+    final pending = ref.read(pendingCommandsProvider);
+    for (final command in pending.takeResendable()) {
+      _send(command.envelope).catchError((Object e) {
+        dev.log('Resending a command failed: $e', name: 'VehicleState');
+        pending.resendFailed(command);
+      });
+    }
   }
 
   Future<void> _send(AppToDevice envelope) {
@@ -616,6 +607,9 @@ class VehicleStateNotifier extends Notifier<VehicleSnapshot> {
     if (transportType == TransportType.ble ||
         transportType == TransportType.http) {
       envelope.sourceDeviceId = ref.read(bleSourceDeviceIdProvider);
+    } else {
+      // Set when it was first sent over Bluetooth.
+      envelope.clearSourceDeviceId();
     }
     if (kDebugMode) {
       final kind = envelope.hasBasicCommandBytes()
