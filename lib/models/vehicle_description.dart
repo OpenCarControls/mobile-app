@@ -93,6 +93,39 @@ class EnergyDescription {
   final EnergyStatus Function(VehicleSnapshot snapshot)? status;
 }
 
+/// The kinds of charging that have their own limit.
+enum ChargeCurrent {
+  ac('AC'),
+  dc('DC');
+
+  const ChargeCurrent(this.label);
+
+  final String label;
+}
+
+/// The charge limits the user can set, one for each [ChargeCurrent].
+@immutable
+class ChargeLimitsDescription {
+  const ChargeLimitsDescription({
+    required this.command,
+    required this.options,
+    required this.percent,
+    required this.build,
+  });
+
+  /// The command that sets either limit, for its availability.
+  final CommandKey command;
+
+  /// The limits the vehicle accepts, in percent, in ascending order.
+  final List<int> options;
+
+  /// The limit the vehicle reports, or null when unknown.
+  final int? Function(VehicleSnapshot snapshot, ChargeCurrent current) percent;
+
+  /// The message that sets a limit to one of the [options].
+  final GeneratedMessage Function(ChargeCurrent current, int percent) build;
+}
+
 /// Which side of the car a climate extra is for, shown as an L or R tag.
 enum ClimateSide { none, left, right }
 

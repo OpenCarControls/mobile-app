@@ -79,7 +79,11 @@ List<TileGridItem> catalogGridItems(
       if (vehicle.tileById(entry.tileId) case final tile?
           when tiers.contains(tile.tier))
         () {
-          final span = tile.spanFor(entry.span, data.snapshot);
+          final span = tile.spanFor(
+            entry.span,
+            data.snapshot,
+            expanded: data.expanded.contains(tile.id),
+          );
           return TileGridItem(
             id: tile.id,
             span: span,

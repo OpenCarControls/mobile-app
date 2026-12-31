@@ -130,7 +130,7 @@ Each kind declares the sizes it supports; bigger sizes show more.
 |---|---|---|
 | Command | 1×1, 2×1 | An icon and, by default, a one-word title. Its state is shown by fill and icon change (lock open or closed). At 2×1 it also shows a caption with the state. |
 | State | 1×1, 2×1, 2×2 | A value with a label. 2×1 adds a sparkline; 2×2 adds a large value, a note and a chart. A value that needs attention (a low 12V battery) turns to the danger colour, with a warning icon next to the label. |
-| Battery or Fuel | 4×1 | Level, range and charging state in one tile (see below). |
+| Battery or Fuel | 4×1, or 4×3 when open | Level, range and charging state in one tile (see below). When the car's charge limits can be set, a tap opens it to set them. |
 | Climate | 4×1, or 4×3 when on | The climate bar and, when on, the target and extras. |
 | Car view | 2×2, 4×2 | The 3D hero as a tile. |
 
@@ -141,9 +141,17 @@ A tile may show different content by state while keeping its place and size. The
 
 | State | Battery tile |
 |---|---|
-| Not charging | The level in %, the range, and the level bar with a tick at the charge limit |
-| Charging | `Charging · 7.2 kW`, the time to the limit (`1 h 05 to 80%`), and the same bar and tick |
+| Not charging | The level in %, the range, and the level bar with a tick at the AC charge limit |
+| Charging | `Charging · 7.2 kW`, the time to the limit (`1 h 05 to 80%`), and the same bar with a tick at the limit that applies, AC or DC |
 | Exporting power (V2L) | Not mocked; it should show the outgoing power in the same place |
+
+### Charge limits
+A tap on the Battery tile opens it, and a tap on its top row closes it. This only lasts until the app restarts, and the tile is closed while the layout is edited. Open, it has two sliders on the level bar, on the bar's own 0 to 100 % scale: AC above and DC below, each a tall handle with its limit (`AC` over `80%`). Dots on the bar mark the limits the car accepts, and the handles snap to them.
+
+*   Dragging moves a handle by as much as the finger moves, from anywhere on its side of the bar. Letting go sends the limit. A tap does nothing, so a stray one can't change a limit.
+*   The handle stays where it was left and pulses until the car answers, which can take several seconds: the device answers once the car reports the new limit. If the car doesn't take it, the handle goes back, red for a moment, and a message says why.
+*   Greyed out like any command when it isn't available; a tap or a drag then says why. When the car can't set limits at all, the tile doesn't open.
+*   Closed, the tick is the AC limit, or the DC one while DC charging.
 
 ### Command tile states
 | State | Look |

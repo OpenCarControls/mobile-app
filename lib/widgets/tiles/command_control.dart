@@ -14,15 +14,67 @@ import 'package:open_car_app/widgets/vehicle_command_feedback.dart';
 /// Touch targets are never smaller than this, in dp.
 const double kMinTouchTarget = 44;
 
-const _unavailableOpacity = 0.45;
+/// How strongly a control the device doesn't accept is drawn.
+const kUnavailableOpacity = 0.45;
 const _pendingBorderWidth = 2.0;
 const _failureTintOpacity = 0.35;
 const _shakeDistance = 5.0;
 const _shakeCount = 3;
+
+/// How long a control shows that its command failed.
 const _failureDuration = Duration(milliseconds: 700);
 
 /// Without motion the failure holds still, so it stays up long enough to see.
 const _failureDurationReduced = Duration(milliseconds: 1500);
+
+/// Sends a vehicle command from the control [id], which is pending meanwhile
+/// ([pendingCommandControlsProvider]).
+///
+/// Returns whether the vehicle accepted it, or null when nothing was sent:
+/// while the device doesn't accept [command], which this explains instead
+/// (or it opens the validation, when that is all it needs), and while [id] is
+/// already pending.
+Future<bool?> sendFromControl(
+  BuildContext context,
+  WidgetRef ref, {
+  required String id,
+  required CommandKey command,
+  required Future<Object?> Function() send,
+  required String activityName,
+}) async {
+  if (ref.read(commandUiStateProvider(command)) != CommandUiState.enabled) {
+    final log = ref.read(connectionActivityLogsProvider.notifier);
+    if (ref.read(commandNeedsValidationProvider)) {
+      log.recordCommand(activityName, CommandOutcome.notValidated);
+      await PhoneValidationScreen.open(context);
+      return null;
+    }
+    log.recordCommand(
+      activityName,
+      commandNeedsApproval(ref)
+          ? CommandOutcome.needsApproval
+          : CommandOutcome.vehicleUnavailable,
+    );
+    showVehicleCommandMessage(
+      context,
+      ref,
+      ref.read(commandUnavailableReasonProvider(command)),
+    );
+    return null;
+  }
+  final pending = ref.read(pendingCommandControlsProvider.notifier);
+  if (!pending.begin(id)) return null;
+  try {
+    return await sendVehicleCommand(
+      context,
+      ref,
+      send,
+      activityName: activityName,
+    );
+  } finally {
+    pending.end(id);
+  }
+}
 
 /// Makes [child] send a vehicle command: a whole command tile, or one button
 /// inside a bigger tile.
@@ -89,42 +141,15 @@ class _CommandControlState extends ConsumerState<CommandControl>
   }
 
   Future<void> _onTap() async {
-    if (ref.read(commandUiStateProvider(widget.command)) !=
-        CommandUiState.enabled) {
-      final log = ref.read(connectionActivityLogsProvider.notifier);
-      if (ref.read(commandNeedsValidationProvider)) {
-        log.recordCommand(widget.activityName, CommandOutcome.notValidated);
-        await PhoneValidationScreen.open(context);
-        return;
-      }
-      log.recordCommand(
-        widget.activityName,
-        commandNeedsApproval(ref)
-            ? CommandOutcome.needsApproval
-            : CommandOutcome.vehicleUnavailable,
-      );
-      showVehicleCommandMessage(
-        context,
-        ref,
-        ref.read(commandUnavailableReasonProvider(widget.command)),
-      );
-      return;
-    }
-    final id = widget.id;
-    final pending = ref.read(pendingCommandControlsProvider.notifier);
-    if (!pending.begin(id)) return;
-    final bool sent;
-    try {
-      sent = await sendVehicleCommand(
-        context,
-        ref,
-        widget.send,
-        activityName: widget.activityName,
-      );
-    } finally {
-      pending.end(id);
-    }
-    if (sent || !mounted) return;
+    final sent = await sendFromControl(
+      context,
+      ref,
+      id: widget.id,
+      command: widget.command,
+      send: widget.send,
+      activityName: widget.activityName,
+    );
+    if (sent != false || !mounted) return;
     _failure.duration = MediaQuery.disableAnimationsOf(context)
         ? _failureDurationReduced
         : _failureDuration;
@@ -202,10 +227,10 @@ class _CommandControlState extends ConsumerState<CommandControl>
               ),
             );
           },
-          child: _Pulse(
+          child: PendingPulse(
             active: pending && !reduceMotion,
             child: Opacity(
-              opacity: unavailable ? _unavailableOpacity : 1,
+              opacity: unavailable ? kUnavailableOpacity : 1,
               child: Stack(
                 fit: StackFit.passthrough,
                 children: [
@@ -242,17 +267,18 @@ class _CommandControlState extends ConsumerState<CommandControl>
 }
 
 /// Fades [child] in and out while [active].
-class _Pulse extends StatefulWidget {
-  const _Pulse({required this.active, required this.child});
+class PendingPulse extends StatefulWidget {
+  const PendingPulse({super.key, required this.active, required this.child});
 
   final bool active;
   final Widget child;
 
   @override
-  State<_Pulse> createState() => _PulseState();
+  State<PendingPulse> createState() => _PendingPulseState();
 }
 
-class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+class _PendingPulseState extends State<PendingPulse>
+    with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 600),
@@ -269,7 +295,7 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(_Pulse oldWidget) {
+  void didUpdateWidget(PendingPulse oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active == oldWidget.active) return;
     if (widget.active) {

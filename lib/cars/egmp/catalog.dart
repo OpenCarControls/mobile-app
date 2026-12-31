@@ -179,8 +179,8 @@ String _gearLetter(AdvancedState_Gear gear) => switch (gear) {
 // ── Buttons ─────────────────────────────────────────────────────────────────
 
 /// The command tiles not in the catalog until the firmware implements their
-/// commands. Battery preconditioning, which it does, is in [egmpTiles]
-/// (`tiles/battery_preconditioning.dart`). To offer one, move it into [egmpTiles] and the default layouts.
+/// commands. Those it does (battery preconditioning, the charge limits) are in
+/// [egmpTiles], from `tiles/`. To offer one, move it into [egmpTiles] and the default layouts.
 /// The climate tile waits the same way (`egmpClimateTile`).
 final egmpCommandTiles = <CommandTileDefinition>[
   CommandTileDefinition(
@@ -402,6 +402,7 @@ final egmpTiles = <TileDefinition>[
 ];
 
 const egmpRemoteLayout = <TileLayoutEntry>[
+  (tileId: 'battery', span: TileSpan(4, 1)),
   (tileId: 'temperature', span: TileSpan(2, 1)),
   (tileId: 'odometer', span: TileSpan(1, 1)),
   (tileId: 'auxiliary_battery', span: TileSpan(1, 1)),

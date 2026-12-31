@@ -9,6 +9,7 @@ import 'package:open_car_app/models/vehicle_definition.dart';
 import 'package:open_car_app/models/vehicle_history.dart';
 import 'package:open_car_app/providers/command_availability_provider.dart';
 import 'package:open_car_app/providers/connection_activity_provider.dart';
+import 'package:open_car_app/providers/expanded_tiles_provider.dart';
 import 'package:open_car_app/providers/selected_vehicle_provider.dart';
 import 'package:open_car_app/providers/vehicle_state_provider.dart';
 import 'package:open_car_app/theme/app_text_styles.dart';
@@ -49,16 +50,17 @@ class VehicleLayoutsGallerySection extends ConsumerWidget {
 }
 
 /// The pickers and the grid of [VehicleLayoutsGallerySection].
-class VehicleLayoutsGallery extends StatefulWidget {
+class VehicleLayoutsGallery extends ConsumerStatefulWidget {
   const VehicleLayoutsGallery({super.key, required this.vehicles});
 
   final List<VehicleDefinition> vehicles;
 
   @override
-  State<VehicleLayoutsGallery> createState() => _VehicleLayoutsGalleryState();
+  ConsumerState<VehicleLayoutsGallery> createState() =>
+      _VehicleLayoutsGalleryState();
 }
 
-class _VehicleLayoutsGalleryState extends State<VehicleLayoutsGallery> {
+class _VehicleLayoutsGalleryState extends ConsumerState<VehicleLayoutsGallery> {
   int _vehicle = 0;
   int _sample = 0;
   DashboardTier _tier = DashboardTier.bluetooth;
@@ -77,6 +79,7 @@ class _VehicleLayoutsGalleryState extends State<VehicleLayoutsGallery> {
       snapshot: snapshot,
       history: sampleHistory(vehicle, snapshot),
       iconOnly: _iconOnly,
+      expanded: ref.watch(expandedTilesProvider),
     );
     final items = catalogGridItems(
       vehicle.defaultLayout(_tier),

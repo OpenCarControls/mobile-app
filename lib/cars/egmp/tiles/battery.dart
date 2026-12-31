@@ -1,3 +1,4 @@
+import 'package:open_car_app/cars/egmp/command_ids.dart';
 import 'package:open_car_app/cars/egmp/state_access.dart';
 import 'package:open_car_app/generated/opencar/cars/egmp/v1/egmp.pb.dart';
 import 'package:open_car_app/models/tile_catalog.dart';
@@ -51,9 +52,36 @@ final egmpBattery = EnergyDescription(
   status: egmpEnergyStatus,
 );
 
+/// The AC and DC charge limits. The device answers once the car reports the
+/// new limit, so a change can stay pending for several seconds.
+final egmpChargeLimits = ChargeLimitsDescription(
+  command: kChargeLimitCommand,
+  // What the car's own settings offer; the device refuses others.
+  options: const [50, 60, 70, 80, 90, 100],
+  percent: (s, current) {
+    final b = egmpBasic(s);
+    return switch (current) {
+      ChargeCurrent.ac =>
+        b.hasAcChargeLimitPercent() ? b.acChargeLimitPercent : null,
+      ChargeCurrent.dc =>
+        b.hasDcChargeLimitPercent() ? b.dcChargeLimitPercent : null,
+    };
+  },
+  build: (current, percent) => BasicCommand(
+    chargeLimitCommand: ChargeLimitCommand(
+      chargerType: switch (current) {
+        ChargeCurrent.ac => ChargeLimitCommand_ChargerType.CHARGER_TYPE_AC,
+        ChargeCurrent.dc => ChargeLimitCommand_ChargerType.CHARGER_TYPE_DC,
+      },
+      limitPercent: percent,
+    ),
+  ),
+);
+
 final egmpBatteryTile = EnergyTileDefinition(
   id: 'battery',
   label: 'Battery',
   tier: TileTier.basic,
   energy: egmpBattery,
+  chargeLimits: egmpChargeLimits,
 );

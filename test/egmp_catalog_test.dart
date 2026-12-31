@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:open_car_app/cars/egmp/catalog.dart';
+import 'package:open_car_app/cars/egmp/command_ids.dart';
 import 'package:open_car_app/cars/egmp/egmp_definition.dart';
 import 'package:open_car_app/cars/egmp/tiles/battery_preconditioning.dart';
 import 'package:open_car_app/generated/opencar/cars/egmp/v1/egmp.pb.dart';
@@ -147,9 +148,39 @@ void main() {
       expect(
         [
           for (final tile in _car.tiles)
-            if (tile.command != null || tile is ClimateTileDefinition) tile.id,
+            if (tile.command != null ||
+                tile is ClimateTileDefinition ||
+                tile is EnergyTileDefinition && tile.chargeLimits != null)
+              tile.id,
         ],
-        ['battery_preconditioning'],
+        ['battery', 'battery_preconditioning'],
+      );
+    });
+
+    test('charge limits: AC and DC each set their own', () {
+      final limits =
+          (_car.tileById('battery')! as EnergyTileDefinition).chargeLimits!;
+      const ac = ChargeCurrent.ac;
+      const dc = ChargeCurrent.dc;
+      expect(limits.command, kChargeLimitCommand);
+      final s = _snapshot(BasicState(acChargeLimitPercent: 80));
+      expect(limits.percent(s, ac), 80);
+      expect(limits.percent(s, dc), isNull, reason: 'not reported yet');
+      ChargeLimitCommand command(ChargeCurrent current, int percent) =>
+          (limits.build(current, percent) as BasicCommand).chargeLimitCommand;
+      expect(
+        command(ac, 90),
+        ChargeLimitCommand(
+          chargerType: ChargeLimitCommand_ChargerType.CHARGER_TYPE_AC,
+          limitPercent: 90,
+        ),
+      );
+      expect(
+        command(dc, 100),
+        ChargeLimitCommand(
+          chargerType: ChargeLimitCommand_ChargerType.CHARGER_TYPE_DC,
+          limitPercent: 100,
+        ),
       );
     });
 

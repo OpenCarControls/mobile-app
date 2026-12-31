@@ -23,6 +23,10 @@ final kWindowCommand = (
   set: CommandSet.basic,
   id: commandId(BasicCommand(), 'windowCommand'),
 );
+final kChargeLimitCommand = (
+  set: CommandSet.basic,
+  id: commandId(BasicCommand(), 'chargeLimitCommand'),
+);
 final kBatteryPreconditioningCommand = (
   set: CommandSet.advanced,
   id: commandId(AdvancedCommand(), 'batteryPreconditioningCommand'),

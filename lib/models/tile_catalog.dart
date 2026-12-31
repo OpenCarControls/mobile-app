@@ -30,6 +30,7 @@ enum DashboardTier {
 enum TileKind {
   command([TileSpan(1, 1), TileSpan(2, 1)]),
   state([TileSpan(1, 1), TileSpan(2, 1), TileSpan(2, 2)]),
+  // It grows to 4×3 while open, when it has charge limits to set.
   energy([TileSpan(4, 1)]),
   // It grows to 4×3 while climate is on, by itself (see [spanFor]).
   climate([TileSpan(4, 1)]),
@@ -155,9 +156,13 @@ sealed class TileDefinition {
   /// The series the tile draws, which the history records.
   List<HistorySeries> get series => const [];
 
-  /// The span the tile takes at [span] for this state. Only the climate tile
-  /// changes it by itself.
-  TileSpan spanFor(TileSpan span, VehicleSnapshot snapshot) => span;
+  /// The span the tile takes at [span] for this state, and when the user has
+  /// it [expanded]. Only the climate tile changes it by itself.
+  TileSpan spanFor(
+    TileSpan span,
+    VehicleSnapshot snapshot, {
+    bool expanded = false,
+  }) => span;
 }
 
 /// A tile that sends a command when tapped and shows its state by fill and
@@ -228,6 +233,7 @@ final class StateTileDefinition extends TileDefinition {
 }
 
 /// The level, range and charging state of one of the vehicle's energy stores.
+/// With [chargeLimits], a tap opens it to set them.
 final class EnergyTileDefinition extends TileDefinition {
   const EnergyTileDefinition({
     required super.id,
@@ -235,13 +241,27 @@ final class EnergyTileDefinition extends TileDefinition {
     required super.tier,
     super.accessibleLabel,
     required this.energy,
+    this.chargeLimits,
   });
+
+  /// The span while open: the level, and a slider on each side of its bar.
+  static const expandedSpan = TileSpan(4, 3);
 
   @override
   TileKind get kind => TileKind.energy;
 
   /// One of the vehicle's [VehicleDefinition.energy] stores.
   final EnergyDescription energy;
+
+  /// The charge limits the tile sets; null when the vehicle has none to set.
+  final ChargeLimitsDescription? chargeLimits;
+
+  @override
+  TileSpan spanFor(
+    TileSpan span,
+    VehicleSnapshot snapshot, {
+    bool expanded = false,
+  }) => expanded && chargeLimits != null ? expandedSpan : span;
 }
 
 /// The climate bar, and while climate is on, the target and the extras.
@@ -265,8 +285,11 @@ final class ClimateTileDefinition extends TileDefinition {
   final ClimateDescription climate;
 
   @override
-  TileSpan spanFor(TileSpan span, VehicleSnapshot snapshot) =>
-      climate.isOn(snapshot) ?? false ? onSpan : span;
+  TileSpan spanFor(
+    TileSpan span,
+    VehicleSnapshot snapshot, {
+    bool expanded = false,
+  }) => climate.isOn(snapshot) ?? false ? onSpan : span;
 }
 
 /// What a chart tile's builder gets.
